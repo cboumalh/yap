@@ -6,6 +6,9 @@ from typing import Any, Protocol
 
 from strands.models import BedrockModel
 
+DEFAULT_BEDROCK_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+DEFAULT_BEDROCK_REGION = "us-east-1"
+
 
 class Provider(StrEnum):
     BEDROCK = "bedrock"
@@ -22,6 +25,7 @@ class Model(Protocol):
 class ModelConfig:
     provider: Provider = Provider.BEDROCK
     model_id: str | None = None
+    region: str | None = None
     params: dict[str, Any] = field(default_factory=dict)
 
 
@@ -30,7 +34,8 @@ def build_model(config: ModelConfig | None = None) -> Model:
 
     if cfg.provider is Provider.BEDROCK:
         return BedrockModel(
-            model_id=cfg.model_id,
+            model_id=cfg.model_id or DEFAULT_BEDROCK_MODEL_ID,
+            region_name=cfg.region or DEFAULT_BEDROCK_REGION,
             **cfg.params,
         )
 

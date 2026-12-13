@@ -138,7 +138,7 @@ class Circle:
     def _build_header(self) -> str:
         parts = []
         if self.vibe:
-            parts.append(f"Setting: {self.vibe}")
+            parts.append(self.vibe)
         lines = ["Members present:"]
         for p in self.members:
             desc = f" — {p.public_description}" if p.public_description else ""

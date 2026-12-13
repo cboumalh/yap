@@ -31,6 +31,7 @@ class Person:
             model=build_model(model_config),
             system_prompt=system_prompt,
             tools=tools or [],
+            callback_handler=None,
         )
 
     def chat(self, message: str) -> Any:
