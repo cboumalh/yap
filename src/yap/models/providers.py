@@ -10,11 +10,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
+from strands.models import BedrockModel
+
 
 class Provider(StrEnum):
     BEDROCK = "bedrock"
     ANTHROPIC = "anthropic"
     OPENAI = "openai"
+    OLLAMA = "ollama"
 
 
 class Model(Protocol):
@@ -32,8 +35,6 @@ def build_model(config: ModelConfig | None = None) -> Model:
     cfg = config or ModelConfig()
 
     if cfg.provider is Provider.BEDROCK:
-        from strands.models import BedrockModel
-
         return BedrockModel(
             model_id=cfg.model_id,
             **cfg.params,
@@ -44,5 +45,8 @@ def build_model(config: ModelConfig | None = None) -> Model:
 
     if cfg.provider is Provider.OPENAI:
         raise NotImplementedError("OpenAI provider not wired yet")
+
+    if cfg.provider is Provider.OLLAMA:
+        raise NotImplementedError("Ollama (local) provider not wired yet")
 
     raise ValueError(f"Unknown provider: {cfg.provider!r}")
