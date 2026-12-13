@@ -1,9 +1,3 @@
-"""Model provider interface.
-
-Centralizes construction of Strands model instances so callers can request a
-model by provider name without importing a specific backend. Bedrock is the
-default; add branches for other providers as needed.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

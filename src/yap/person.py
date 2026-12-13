@@ -5,11 +5,14 @@ domain needs on top of raw agent behavior.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
+from pydantic import BaseModel
 from strands import Agent
 
-from yap.models import ModelConfig, build_model
+from yap.llm import ModelConfig, build_model
+
+T = TypeVar("T", bound=BaseModel)
 
 
 class Person:
@@ -29,8 +32,11 @@ class Person:
         )
 
     def speak(self, message: str) -> Any:
-        """Send a message to this person and return the agent's result."""
         return self.agent(message)
+
+    def respond(self, instruction: str, schema: type[T]) -> T:
+        self.agent.messages = []
+        return self.agent.structured_output(schema, instruction)
 
     def __call__(self, message: str) -> Any:
         return self.speak(message)
