@@ -32,6 +32,7 @@ class Circle:
         self,
         members: list[Person],
         *,
+        vibe: str | None = None,
         root: Person | None = None,
         max_pending: int = 32,
         context_turns: int = 10,
@@ -52,6 +53,7 @@ class Circle:
             )
 
         self.members = members
+        self.vibe = vibe
         self.root = root
         self.max_pending = max_pending
         self.context_turns = context_turns
@@ -106,12 +108,12 @@ class Circle:
         msg: Message,
         recent: deque[Message],
     ) -> Message:
+        header = self._render_header(speaker)
         if not recent:
             instruction = (
+                f"{header}\n\n"
                 f"You are opening a group conversation on this topic:\n\n"
                 f"{msg.content}\n\n"
-                f"The other members present are: "
-                f"{', '.join(p.name for p in self.members if p is not speaker)}.\n"
                 f"Speak to the group."
             )
         else:
@@ -126,12 +128,29 @@ class Circle:
                     f"{', '.join(last.recipients)}."
                 )
             instruction = (
+                f"{header}\n\n"
                 f"{self._render_transcript(recent)}\n\n"
                 f"{addressed}\n\n"
                 f"It is your turn. Respond in character."
             )
 
-        return speaker.respond(instruction, Message)
+        return speaker.utter(instruction, Message)
+
+    def _render_header(self, speaker: Person) -> str:
+        parts = []
+        if self.vibe:
+            parts.append(f"Setting: {self.vibe}")
+        parts.append(self._render_roster(speaker))
+        return "\n\n".join(parts)
+
+    def _render_roster(self, speaker: Person) -> str:
+        lines = ["Members present:"]
+        for p in self.members:
+            if p is speaker:
+                continue
+            desc = f" — {p.public_description}" if p.public_description else ""
+            lines.append(f"- {p.name}{desc}")
+        return "\n".join(lines)
 
     def _render_transcript(self, recent: deque[Message]) -> str:
         lines = []

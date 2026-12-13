@@ -21,25 +21,31 @@ class Person:
         name: str,
         *,
         system_prompt: str | None = None,
+        public_description: str | None = None,
         model_config: ModelConfig | None = None,
         tools: list[Any] | None = None,
     ) -> None:
         self.name = name
+        self.public_description = public_description
         self.agent = Agent(
             model=build_model(model_config),
             system_prompt=system_prompt,
             tools=tools or [],
         )
 
-    def speak(self, message: str) -> Any:
+    def chat(self, message: str) -> Any:
         return self.agent(message)
 
-    def respond(self, instruction: str, schema: type[T]) -> T:
+    def utter(self, instruction: str, schema: type[T]) -> T:
+        saved = self.agent.messages
         self.agent.messages = []
-        return self.agent.structured_output(schema, instruction)
+        try:
+            return self.agent.structured_output(schema, instruction)
+        finally:
+            self.agent.messages = saved
 
     def __call__(self, message: str) -> Any:
-        return self.speak(message)
+        return self.chat(message)
 
     def __repr__(self) -> str:
         return f"Person(name={self.name!r})"
