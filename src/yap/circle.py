@@ -58,6 +58,7 @@ class Circle:
         self.max_pending = max_pending
         self.context_turns = context_turns
         self._by_name: dict[str, Person] = {p.name: p for p in members}
+        self._header = self._build_header()
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
         recent: deque[Message] = deque(maxlen=self.context_turns)
@@ -108,27 +109,25 @@ class Circle:
         msg: Message,
         recent: deque[Message],
     ) -> Message:
-        header = self._render_header(speaker)
         if not recent:
             instruction = (
-                f"{header}\n\n"
-                f"You are opening a group conversation on this topic:\n\n"
+                f"{self._header}\n\n"
+                f"You are opening a conversation on this topic:\n\n"
                 f"{msg.content}\n\n"
-                f"Speak to the group."
+                f"Speak to everyone."
             )
         else:
-            last = recent[-1]
-            if BROADCAST in last.recipients:
-                addressed = "The last message was addressed to the whole group."
-            elif speaker.name in last.recipients:
-                addressed = "The last message was addressed to you specifically."
+            if BROADCAST in msg.recipients:
+                addressed = "The message you are responding to was addressed to everyone."
+            elif speaker.name in msg.recipients:
+                addressed = "The message you are responding to was addressed to you specifically."
             else:
                 addressed = (
                     f"You are overhearing a message addressed to "
-                    f"{', '.join(last.recipients)}."
+                    f"{', '.join(msg.recipients)}."
                 )
             instruction = (
-                f"{header}\n\n"
+                f"{self._header}\n\n"
                 f"{self._render_transcript(recent)}\n\n"
                 f"{addressed}\n\n"
                 f"It is your turn. Respond in character."
@@ -136,21 +135,16 @@ class Circle:
 
         return speaker.utter(instruction, Message)
 
-    def _render_header(self, speaker: Person) -> str:
+    def _build_header(self) -> str:
         parts = []
         if self.vibe:
             parts.append(f"Setting: {self.vibe}")
-        parts.append(self._render_roster(speaker))
-        return "\n\n".join(parts)
-
-    def _render_roster(self, speaker: Person) -> str:
         lines = ["Members present:"]
         for p in self.members:
-            if p is speaker:
-                continue
             desc = f" — {p.public_description}" if p.public_description else ""
             lines.append(f"- {p.name}{desc}")
-        return "\n".join(lines)
+        parts.append("\n".join(lines))
+        return "\n\n".join(parts)
 
     def _render_transcript(self, recent: deque[Message]) -> str:
         lines = []
