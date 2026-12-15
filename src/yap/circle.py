@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import threading
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, Field
 
 from yap.person import Person
 
 BROADCAST = "*"
-MAX_PARALLEL_REPLIES = 8
+
+Transition = Literal["join", "leave"]
+R = TypeVar("R")
 
 
 class Message(BaseModel):
@@ -30,57 +34,145 @@ class Message(BaseModel):
 class Circle:
     def __init__(
         self,
-        members: list[Person],
+        members: list[Person] | None = None,
         *,
         vibe: str | None = None,
         root: Person | None = None,
         max_pending: int = 32,
         context_turns: int = 10,
     ) -> None:
-        if not members:
-            raise ValueError("Circle must have at least one member")
-        if root is None:
-            root = members[0]
-        if root not in members:
+        members = list(members or [])
+        if root is not None and root not in members:
             raise ValueError("root must be one of members")
         names = [p.name for p in members]
         if len(set(names)) != len(names):
             raise ValueError("members must have unique names")
-        if context_turns < len(members):
-            raise ValueError(
-                f"context_turns ({context_turns}) must be >= number of members "
-                f"({len(members)}) so every speaker fits in the window"
-            )
 
-        self.members = members
-        self.vibe = vibe
-        self.root = root
+        self._members = members
+        self._vibe = vibe
+        self._root = root
         self.max_pending = max_pending
-        self.context_turns = context_turns
+        # Keep every speaker in the transcript window.
+        self._context_turns = max(context_turns, len(members))
         self._by_name: dict[str, Person] = {p.name: p for p in members}
-        self._header = self._build_header()
+        self._lock = threading.Lock()
+        self._pending: list[tuple[Person, Transition]] = []
+
+    # --- public ---------------------------------------------------------------
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
-        recent: deque[Message] = deque(maxlen=self.context_turns)
+        with self._lock:
+            pending, self._pending = self._pending, []
+            for person, kind in pending:
+                if kind == "leave":
+                    self._drop(person)
+            if len(self._members) < 2:
+                raise ValueError(
+                    f"converse() needs at least 2 members, circle has {len(self._members)}"
+                )
+            opener = self._effective_root()
+        return self._converse(prompt, opener, max_turns)
+
+    def add(self, person: Person) -> None:
+        with self._lock:
+            if person.name in self._by_name:
+                raise ValueError(f"{person.name!r} is already in the circle")
+            # Keep every speaker in the transcript window.
+            self._context_turns = max(self._context_turns, len(self._members) + 1)
+            self._members.append(person)
+            self._by_name[person.name] = person
+            self._pending.append((person, "join"))
+
+    def remove(self, person: Person | str) -> None:
+        name = person if isinstance(person, str) else person.name
+        with self._lock:
+            member = self._by_name.get(name)
+            if member is None:
+                raise KeyError(f"{name!r} is not in the circle")
+            if (member, "join") in self._pending:
+                # Never got to speak: leave quietly.
+                self._pending.remove((member, "join"))
+                self._drop(member)
+                return
+            if (member, "leave") not in self._pending:
+                self._pending.append((member, "leave"))
+
+    def get_members(self) -> list[Person]:
+        with self._lock:
+            return list(self._members)
+
+    def get_member(self, name: str) -> Person | None:
+        with self._lock:
+            return self._by_name.get(name)
+
+    def has_member(self, person: Person | str) -> bool:
+        name = person if isinstance(person, str) else person.name
+        with self._lock:
+            return name in self._by_name
+
+    def get_root(self) -> Person | None:
+        with self._lock:
+            return self._effective_root()
+
+    def set_root(self, person: Person | str | None) -> None:
+        with self._lock:
+            if person is None:
+                self._root = None
+                return
+            name = person if isinstance(person, str) else person.name
+            member = self._by_name.get(name)
+            if member is None:
+                raise KeyError(f"{name!r} is not in the circle")
+            self._root = member
+
+    def get_vibe(self) -> str | None:
+        return self._vibe
+
+    def set_vibe(self, vibe: str | None) -> None:
+        with self._lock:
+            self._vibe = vibe
+
+    def get_context_turns(self) -> int:
+        return self._context_turns
+
+    def __len__(self) -> int:
+        return len(self._members)
+
+    def __contains__(self, person: object) -> bool:
+        name = person if isinstance(person, str) else getattr(person, "name", None)
+        return isinstance(name, str) and self.has_member(name)
+
+    # --- private --------------------------------------------------------------
+
+    def _converse(self, prompt: str, opener: Person, max_turns: int) -> Iterator[Message]:
+        recent: deque[Message] = deque(maxlen=self._context_turns)
         queue: deque[Message] = deque()
-        queue.append(Message(speaker=None, content=prompt, recipients=[self.root.name]))
+        queue.append(Message(speaker=None, content=prompt, recipients=[opener.name]))
 
         turn = 0
-        while queue and (max_turns < 0 or turn < max_turns):
-            msg = queue.popleft()
-            responders = self._resolve_recipients(msg.recipients, exclude=msg.speaker)
-            if not responders:
-                continue
+        while (queue or self._pending) and (max_turns < 0 or turn < max_turns):
+            with self._lock:
+                transitions, self._pending = self._pending, []
+                if recent.maxlen != self._context_turns:
+                    recent = deque(recent, maxlen=self._context_turns)
 
-            with ThreadPoolExecutor(
-                max_workers=min(len(responders), MAX_PARALLEL_REPLIES)
-            ) as pool:
-                replies = list(pool.map(
-                    lambda p: self._prompt_speaker(p, msg, recent),
-                    responders,
-                ))
+            if transitions:
+                people = [p for p, _ in transitions]
+                replies = self._fan_out(
+                    transitions, lambda t: self._prompt_transition(t[0], t[1], recent)
+                )
+                kinds = {p.name: k for p, k in transitions}
+            else:
+                msg = queue.popleft()
+                people = self._resolve_recipients(msg.recipients, exclude=msg.speaker)
+                if not people:
+                    continue
+                replies = self._fan_out(
+                    people, lambda p: self._prompt_speaker(p, msg, recent)
+                )
+                kinds = {}
 
-            for speaker, reply in zip(responders, replies):
+            for i, (speaker, reply) in enumerate(zip(people, replies)):
                 stamped = Message(
                     speaker=speaker.name,
                     content=reply.content,
@@ -89,7 +181,14 @@ class Circle:
                 recent.append(stamped)
                 yield stamped
                 turn += 1
+                if kinds.get(speaker.name) == "leave":
+                    with self._lock:
+                        self._drop(speaker)
                 if max_turns >= 0 and turn >= max_turns:
+                    if transitions:
+                        # Anyone who didn't get to speak is still pending.
+                        with self._lock:
+                            self._pending[:0] = transitions[i + 1:]
                     break
                 if stamped.recipients and len(queue) < self.max_pending:
                     queue.append(stamped)
@@ -97,11 +196,22 @@ class Circle:
     def _resolve_recipients(
         self, names: list[str], *, exclude: str | None
     ) -> list[Person]:
-        candidates = [p for p in self.members if p.name != exclude]
+        with self._lock:
+            candidates = [p for p in self._members if p.name != exclude]
         if BROADCAST in names:
             return candidates
-        allowed = {p.name for p in candidates}
-        return [self._by_name[n] for n in names if n in allowed]
+        return [p for p in candidates if p.name in names]
+
+    def _drop(self, person: Person) -> None:
+        # Caller holds self._lock.
+        if self._by_name.pop(person.name, None) is not None:
+            self._members.remove(person)
+
+    def _effective_root(self) -> Person | None:
+        # Caller holds self._lock.
+        if self._root in self._members:
+            return self._root
+        return self._members[0] if self._members else None
 
     def _prompt_speaker(
         self,
@@ -109,9 +219,10 @@ class Circle:
         msg: Message,
         recent: deque[Message],
     ) -> Message:
+        header = self._build_header()
         if not recent:
             instruction = (
-                f"{self._header}\n\n"
+                f"{header}\n\n"
                 f"You are opening a conversation on this topic:\n\n"
                 f"{msg.content}\n\n"
                 f"Speak to everyone."
@@ -127,7 +238,7 @@ class Circle:
                     f"{', '.join(msg.recipients)}."
                 )
             instruction = (
-                f"{self._header}\n\n"
+                f"{header}\n\n"
                 f"{self._render_transcript(recent)}\n\n"
                 f"{addressed}\n\n"
                 f"It is your turn. Respond in character."
@@ -135,12 +246,34 @@ class Circle:
 
         return speaker.utter(instruction, Message)
 
+    def _prompt_transition(
+        self, speaker: Person, kind: Transition, recent: deque[Message]
+    ) -> Message:
+        header = self._build_header()
+        transcript = (
+            self._render_transcript(recent) if recent else "(Nobody has said anything yet.)"
+        )
+        if kind == "join":
+            cue = (
+                "You just walked up and joined this group. Introduce yourself quickly — "
+                "a line, maybe two — and jump into what they're talking about."
+            )
+        else:
+            cue = (
+                "You have to head out now. Say a quick goodbye in character. "
+                "Don't start anything new."
+            )
+        return speaker.utter(f"{header}\n\n{transcript}\n\n{cue}", Message)
+
     def _build_header(self) -> str:
+        # Runs on worker threads while members may change: read a snapshot.
+        with self._lock:
+            vibe, members = self._vibe, list(self._members)
         parts = []
-        if self.vibe:
-            parts.append(self.vibe)
+        if vibe:
+            parts.append(vibe)
         lines = ["Members present:"]
-        for p in self.members:
+        for p in members:
             desc = f" — {p.public_description}" if p.public_description else ""
             lines.append(f"- {p.name}{desc}")
         parts.append("\n".join(lines))
@@ -153,3 +286,10 @@ class Circle:
             speaker = m.speaker or "(prompt)"
             lines.append(f"{speaker} → {target}: {m.content}")
         return "\n".join(lines)
+
+    # --- helpers --------------------------------------------------------------
+
+    @staticmethod
+    def _fan_out(items: list, fn: Callable[..., R], max_parallel: int = 8) -> list[R]:
+        with ThreadPoolExecutor(max_workers=min(len(items), max_parallel)) as pool:
+            return list(pool.map(fn, items))
