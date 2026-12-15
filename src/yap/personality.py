@@ -33,11 +33,14 @@ class Personality(BaseModel):
         ]))
 
     def verbosity_note(self) -> str | None:
+        # Every band, the default included, gives a length: left alone, models
+        # talk in paragraphs. Word counts steer length better than adjectives.
+        # Spoken lines, so never paragraphs, even for the long-winded.
         return band(self.verbosity, [
-            (0.2, "You talk in tiny bursts: a few words, never more than one short sentence."),
-            (0.4, "You keep it short: a sentence or two at most."),
-            (0.6, None),
-            (0.8, "You tend to say a bit more than most: a few sentences when you talk."),
-            (INF, "You're long-winded. You ramble, go on tangents, and take your time "
-                  "getting to the point."),
+            (0.2, "You talk in tiny bursts: a few words, under 10."),
+            (0.4, "You keep it short: one sentence, about 10-20 words."),
+            (0.6, "Talk like a normal person in a group: a sentence or two, about 15-30 words."),
+            (0.8, "You say a bit more than most: two or three sentences, about 30-50 words."),
+            (INF, "You're long-winded and go on tangents, but it's still one spoken turn: "
+                  "about 50-80 words, no paragraphs."),
         ])

@@ -351,13 +351,14 @@ class Circle:
         )
         if kind == "join":
             cue = (
-                "You just walked up and joined this group. Introduce yourself quickly — "
-                "a line, maybe two — and jump into what they're talking about."
+                "You just walked up and joined this group. Introduce yourself quickly "
+                "and jump into what they're talking about: one or two sentences, "
+                "under 30 words."
             )
         else:
             cue = (
-                "You have to head out now. Say a quick goodbye in character. "
-                "Don't start anything new."
+                "You have to head out now. Say a quick goodbye in character: "
+                "one or two sentences, under 25 words. Don't start anything new."
             )
         return speaker.utter(f"{header}\n\n{transcript}\n\n{cue}", Message)
 
