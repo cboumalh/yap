@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 import threading
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from yap.person import Person
 BROADCAST = "*"
 
 Transition = Literal["join", "leave"]
+EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
 
 
 class Message(BaseModel):
@@ -59,6 +60,8 @@ class Circle:
         self._lock = threading.Lock()
         self._pending: list[tuple[Person, Transition]] = []
         self._stop = threading.Event()
+        self._running = False
+        self._end_reason: EndReason | None = None
         # Decides who jumps in uninvited; seed it for reproducible runs.
         self._rng = random.Random(seed)
 
@@ -66,6 +69,8 @@ class Circle:
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
         with self._lock:
+            if self._running:
+                raise RuntimeError("a conversation is already running in this circle")
             self._settle_pending()
             if len(self._members) < 2:
                 raise ValueError(
@@ -79,6 +84,15 @@ class Circle:
         # Safe from any thread. The running conversation ends after the
         # current turn; replies still in flight finish but aren't yielded.
         self._stop.set()
+
+    def is_running(self) -> bool:
+        with self._lock:
+            return self._running
+
+    def get_end_reason(self) -> EndReason | None:
+        # Why the last conversation ended; None before the first one ends.
+        with self._lock:
+            return self._end_reason
 
     def add(self, person: Person) -> None:
         with self._lock:
@@ -152,17 +166,44 @@ class Circle:
     # --- private --------------------------------------------------------------
 
     def _converse(self, prompt: str, opener: Person, max_turns: int) -> Iterator[Message]:
+        with self._lock:
+            # converse() checks too, but two of them can be created before
+            # either starts; this check-and-set is the one that counts.
+            if self._running:
+                raise RuntimeError("a conversation is already running in this circle")
+            self._running = True
+            self._end_reason = None
+        reason: EndReason = "error"
+        try:
+            reason = yield from self._turns(prompt, opener, max_turns)
+        except GeneratorExit:
+            # The caller stopped iterating (break, close, garbage collected).
+            reason = "closed"
+            raise
+        finally:
+            with self._lock:
+                self._running = False
+                self._end_reason = reason
+
+    def _turns(
+        self, prompt: str, opener: Person, max_turns: int
+    ) -> Generator[Message, None, EndReason]:
         # One speaker per turn; each hears everything said before them.
         recent: deque[Message] = deque(maxlen=self._context_turns)
         last = Message(speaker=None, content=prompt, recipients=[opener.name])
         turn = 0
         lulls = 0
 
-        def keep_going() -> bool:
-            has_budget = max_turns < 0 or turn < max_turns
-            return has_budget and len(self._members) >= 2 and not self._stop.is_set()
+        def why_end() -> EndReason | None:
+            if self._stop.is_set():
+                return "stopped"
+            if max_turns >= 0 and turn >= max_turns:
+                return "max_turns"
+            if len(self._members) < 2:
+                return "too_few"
+            return None
 
-        while keep_going():
+        while (reason := why_end()) is None:
             with self._lock:
                 transition = self._pending.pop(0) if self._pending else None
                 if recent.maxlen != self._context_turns:
@@ -177,7 +218,7 @@ class Circle:
                     # Nobody picked it up: silence. Enough of those and it's over.
                     lulls += 1
                     if lulls > self._max_lulls:
-                        break
+                        return "lull"
                     continue
                 reply = self._prompt_speaker(speaker, last, recent, lull=lulls > 0)
 
@@ -185,7 +226,7 @@ class Circle:
                 # Stopped while this reply was in flight: drop it.
                 if transition:
                     self._requeue(transition)
-                break
+                return "stopped"
 
             last = Message(
                 speaker=speaker.name,
@@ -199,6 +240,7 @@ class Circle:
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
+        return reason
 
     def _requeue(self, unspoken: tuple[Person, Transition]) -> None:
         # A join/leave that never got its turn stays pending, ahead of newer ones.
