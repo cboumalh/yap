@@ -54,6 +54,9 @@ class Person:
     def respond_urge(self) -> float:
         return self.personality.responsiveness
 
+    def personality_notes(self) -> str:
+        return self.personality.notes()
+
     def __call__(self, message: str) -> Any:
         return self.chat(message)
 

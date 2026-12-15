@@ -336,6 +336,9 @@ class Circle:
                 f"It is your turn. Respond in character."
             )
 
+        # Last, so it's the freshest instruction and wins over a general vibe.
+        if notes := speaker.personality_notes():
+            instruction += f"\n\n{notes}"
         return speaker.utter(instruction, Message)
 
     def _prompt_transition(
