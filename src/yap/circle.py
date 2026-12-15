@@ -57,6 +57,7 @@ class Circle:
         self._by_name: dict[str, Person] = {p.name: p for p in members}
         self._lock = threading.Lock()
         self._pending: list[tuple[Person, Transition]] = []
+        self._stop = threading.Event()
 
     # --- public ---------------------------------------------------------------
 
@@ -68,7 +69,13 @@ class Circle:
                     f"converse() needs at least 2 members, circle has {len(self._members)}"
                 )
             opener = self._effective_root()
+        self._stop.clear()
         return self._converse(prompt, opener, max_turns)
+
+    def stop(self) -> None:
+        # Safe from any thread. The running conversation ends after the
+        # current turn; replies still in flight finish but aren't yielded.
+        self._stop.set()
 
     def add(self, person: Person) -> None:
         with self._lock:
@@ -147,7 +154,13 @@ class Circle:
         queue.append(Message(speaker=None, content=prompt, recipients=[opener.name]))
 
         turn = 0
-        while (queue or self._pending) and (max_turns < 0 or turn < max_turns):
+
+        def keep_going() -> bool:
+            has_work = bool(queue or self._pending)
+            has_budget = max_turns < 0 or turn < max_turns
+            return has_work and has_budget and not self._stop.is_set()
+
+        while keep_going():
             with self._lock:
                 transitions, self._pending = self._pending, []
                 if recent.maxlen != self._context_turns:
@@ -170,6 +183,10 @@ class Circle:
                 kinds = {}
 
             for i, (speaker, reply) in enumerate(zip(people, replies)):
+                if self._stop.is_set():
+                    # Stopped while replies were in flight: drop the rest.
+                    self._requeue(transitions[i:])
+                    break
                 stamped = Message(
                     speaker=speaker.name,
                     content=reply.content,
@@ -182,13 +199,16 @@ class Circle:
                     with self._lock:
                         self._drop(speaker)
                 if max_turns >= 0 and turn >= max_turns:
-                    if transitions:
-                        # Anyone who didn't get to speak is still pending.
-                        with self._lock:
-                            self._pending[:0] = transitions[i + 1:]
+                    self._requeue(transitions[i + 1:])
                     break
                 if stamped.recipients and len(queue) < self.max_pending:
                     queue.append(stamped)
+
+    def _requeue(self, unspoken: list[tuple[Person, Transition]]) -> None:
+        # Joins/leaves that never got their turn stay pending, ahead of newer ones.
+        if unspoken:
+            with self._lock:
+                self._pending[:0] = unspoken
 
     def _resolve_recipients(
         self, names: list[str], *, exclude: str | None
