@@ -205,6 +205,7 @@ class Circle:
             self._members.remove(person)
 
     def _settle_pending(self) -> None:
+        # Caller holds self._lock.
         pending, self._pending = self._pending, []
         for person, kind in pending:
             if kind == "leave":
