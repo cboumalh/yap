@@ -51,6 +51,9 @@ class Person:
     def interrupt_urge(self) -> float:
         return self.personality.interrupt_chance
 
+    def respond_urge(self) -> float:
+        return self.personality.responsiveness
+
     def __call__(self, message: str) -> Any:
         return self.chat(message)
 

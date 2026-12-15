@@ -38,6 +38,7 @@ class Circle:
         vibe: str | None = None,
         root: Person | None = None,
         context_turns: int = 10,
+        max_lulls: int = 2,
         seed: int | None = None,
     ) -> None:
         members = list(members or [])
@@ -53,6 +54,8 @@ class Circle:
         # Keep every speaker in the transcript window.
         self._context_turns = max(context_turns, len(members))
         self._by_name: dict[str, Person] = {p.name: p for p in members}
+        # Silences in a row (nobody picks up the last line) before the talk dies.
+        self._max_lulls = max_lulls
         self._lock = threading.Lock()
         self._pending: list[tuple[Person, Transition]] = []
         self._stop = threading.Event()
@@ -153,6 +156,7 @@ class Circle:
         recent: deque[Message] = deque(maxlen=self._context_turns)
         last = Message(speaker=None, content=prompt, recipients=[opener.name])
         turn = 0
+        lulls = 0
 
         def keep_going() -> bool:
             has_budget = max_turns < 0 or turn < max_turns
@@ -168,10 +172,14 @@ class Circle:
                 speaker, kind = transition
                 reply = self._prompt_transition(speaker, kind, recent)
             else:
-                speaker = self._next_speaker(last)
+                speaker = self._next_speaker(last, lull=lulls > 0)
                 if speaker is None:
-                    break
-                reply = self._prompt_speaker(speaker, last, recent)
+                    # Nobody picked it up: silence. Enough of those and it's over.
+                    lulls += 1
+                    if lulls > self._max_lulls:
+                        break
+                    continue
+                reply = self._prompt_speaker(speaker, last, recent, lull=lulls > 0)
 
             if self._stop.is_set():
                 # Stopped while this reply was in flight: drop it.
@@ -187,6 +195,7 @@ class Circle:
             recent.append(last)
             yield last
             turn += 1
+            lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
@@ -196,26 +205,36 @@ class Circle:
         with self._lock:
             self._pending.insert(0, unspoken)
 
-    def _next_speaker(self, msg: Message) -> Person | None:
+    def _next_speaker(self, msg: Message, *, lull: bool = False) -> Person | None:
         with self._lock:
-            others = [p for p in self._members if p.name != msg.speaker]
+            members = list(self._members)
+        if lull:
+            # Anyone may break the silence, including whoever spoke last.
+            return self._pick_responsive(members)
+        others = [p for p in members if p.name != msg.speaker]
         if not others:
             return None
+        if msg.speaker is None:
+            # The opening prompt: the opener always opens, nobody jumps in.
+            addressed = [p for p in others if p.name in msg.recipients]
+            return addressed[0] if addressed else self._rng.choice(others)
         if BROADCAST in msg.recipients:
-            return self._rng.choice(others)
+            return self._pick_responsive(others)
         addressed = [p for p in others if p.name in msg.recipients]
-        if msg.speaker is not None:
-            # Each person says how much they want in; the circle rolls the dice.
-            interrupters = [
-                p for p in others
-                if p not in addressed and self._rng.random() < p.interrupt_urge()
-            ]
-            if interrupters:
-                return self._rng.choice(interrupters)
+        interrupters = [
+            p for p in others
+            if p not in addressed and self._rng.random() < p.interrupt_urge()
+        ]
+        if interrupters:
+            return self._rng.choice(interrupters)
         if addressed:
-            return self._rng.choice(addressed)
+            return self._pick_responsive(addressed)
         # Nobody addressed is here anymore: someone fills the silence.
         return self._rng.choice(others)
+
+    def _pick_responsive(self, candidates: list[Person]) -> Person | None:
+        willing = [p for p in candidates if self._rng.random() < p.respond_urge()]
+        return self._rng.choice(willing) if willing else None
 
     def _drop(self, person: Person) -> None:
         # Caller holds self._lock.
@@ -240,9 +259,18 @@ class Circle:
         speaker: Person,
         msg: Message,
         recent: deque[Message],
+        *,
+        lull: bool = False,
     ) -> Message:
         header = self._build_header()
-        if not recent:
+        if lull:
+            instruction = (
+                f"{header}\n\n"
+                f"{self._render_transcript(recent)}\n\n"
+                f"Nobody picked up on that last line; there's a pause in the conversation. "
+                f"Break the silence: pick the thread back up or move things along."
+            )
+        elif not recent:
             instruction = (
                 f"{header}\n\n"
                 f"You are opening a conversation on this topic:\n\n"
