@@ -3,9 +3,8 @@ from __future__ import annotations
 import random
 import threading
 from collections import deque
-from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
-from typing import Literal, TypeVar
+from collections.abc import Iterator
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +13,6 @@ from yap.person import Person
 BROADCAST = "*"
 
 Transition = Literal["join", "leave"]
-R = TypeVar("R")
 
 
 class Message(BaseModel):
@@ -39,7 +37,6 @@ class Circle:
         *,
         vibe: str | None = None,
         root: Person | None = None,
-        max_pending: int = 32,
         context_turns: int = 10,
         seed: int | None = None,
     ) -> None:
@@ -53,7 +50,6 @@ class Circle:
         self._members = members
         self._vibe = vibe
         self._root = root
-        self.max_pending = max_pending
         # Keep every speaker in the transcript window.
         self._context_turns = max(context_turns, len(members))
         self._by_name: dict[str, Person] = {p.name: p for p in members}
@@ -153,83 +149,73 @@ class Circle:
     # --- private --------------------------------------------------------------
 
     def _converse(self, prompt: str, opener: Person, max_turns: int) -> Iterator[Message]:
+        # One speaker per turn; each hears everything said before them.
         recent: deque[Message] = deque(maxlen=self._context_turns)
-        queue: deque[Message] = deque()
-        queue.append(Message(speaker=None, content=prompt, recipients=[opener.name]))
-
+        last = Message(speaker=None, content=prompt, recipients=[opener.name])
         turn = 0
 
         def keep_going() -> bool:
-            has_work = bool(queue or self._pending)
             has_budget = max_turns < 0 or turn < max_turns
-            return has_work and has_budget and not self._stop.is_set()
+            return has_budget and len(self._members) >= 2 and not self._stop.is_set()
 
         while keep_going():
             with self._lock:
-                transitions, self._pending = self._pending, []
+                transition = self._pending.pop(0) if self._pending else None
                 if recent.maxlen != self._context_turns:
                     recent = deque(recent, maxlen=self._context_turns)
 
-            if transitions:
-                people = [p for p, _ in transitions]
-                replies = self._fan_out(
-                    transitions, lambda t: self._prompt_transition(t[0], t[1], recent)
-                )
-                kinds = {p.name: k for p, k in transitions}
+            if transition:
+                speaker, kind = transition
+                reply = self._prompt_transition(speaker, kind, recent)
             else:
-                msg = queue.popleft()
-                people = self._resolve_recipients(msg)
-                if not people:
-                    continue
-                replies = self._fan_out(
-                    people, lambda p: self._prompt_speaker(p, msg, recent)
-                )
-                kinds = {}
-
-            for i, (speaker, reply) in enumerate(zip(people, replies)):
-                if self._stop.is_set():
-                    # Stopped while replies were in flight: drop the rest.
-                    self._requeue(transitions[i:])
+                speaker = self._next_speaker(last)
+                if speaker is None:
                     break
-                stamped = Message(
-                    speaker=speaker.name,
-                    content=reply.content,
-                    recipients=reply.recipients,
-                )
-                recent.append(stamped)
-                yield stamped
-                turn += 1
-                if kinds.get(speaker.name) == "leave":
-                    with self._lock:
-                        self._drop(speaker)
-                if max_turns >= 0 and turn >= max_turns:
-                    self._requeue(transitions[i + 1:])
-                    break
-                if stamped.recipients and len(queue) < self.max_pending:
-                    queue.append(stamped)
+                reply = self._prompt_speaker(speaker, last, recent)
 
-    def _requeue(self, unspoken: list[tuple[Person, Transition]]) -> None:
-        # Joins/leaves that never got their turn stay pending, ahead of newer ones.
-        if unspoken:
-            with self._lock:
-                self._pending[:0] = unspoken
+            if self._stop.is_set():
+                # Stopped while this reply was in flight: drop it.
+                if transition:
+                    self._requeue(transition)
+                break
 
-    def _resolve_recipients(self, msg: Message) -> list[Person]:
-        names = msg.recipients
+            last = Message(
+                speaker=speaker.name,
+                content=reply.content,
+                recipients=reply.recipients,
+            )
+            recent.append(last)
+            yield last
+            turn += 1
+            if transition and transition[1] == "leave":
+                with self._lock:
+                    self._drop(speaker)
+
+    def _requeue(self, unspoken: tuple[Person, Transition]) -> None:
+        # A join/leave that never got its turn stays pending, ahead of newer ones.
         with self._lock:
-            candidates = [p for p in self._members if p.name != msg.speaker]
-        if BROADCAST in names:
-            return candidates
-        addressed = [p for p in candidates if p.name in names]
-        if msg.speaker is None:
-            # The opening prompt comes from outside the circle: nobody jumps in.
-            return addressed
-        # Each person says how much they want in; the circle rolls the dice.
-        interrupters = [
-            p for p in candidates
-            if p.name not in names and self._rng.random() < p.interrupt_urge()
-        ]
-        return addressed + interrupters
+            self._pending.insert(0, unspoken)
+
+    def _next_speaker(self, msg: Message) -> Person | None:
+        with self._lock:
+            others = [p for p in self._members if p.name != msg.speaker]
+        if not others:
+            return None
+        if BROADCAST in msg.recipients:
+            return self._rng.choice(others)
+        addressed = [p for p in others if p.name in msg.recipients]
+        if msg.speaker is not None:
+            # Each person says how much they want in; the circle rolls the dice.
+            interrupters = [
+                p for p in others
+                if p not in addressed and self._rng.random() < p.interrupt_urge()
+            ]
+            if interrupters:
+                return self._rng.choice(interrupters)
+        if addressed:
+            return self._rng.choice(addressed)
+        # Nobody addressed is here anymore: someone fills the silence.
+        return self._rng.choice(others)
 
     def _drop(self, person: Person) -> None:
         # Caller holds self._lock.
@@ -322,10 +308,3 @@ class Circle:
             speaker = m.speaker or "(prompt)"
             lines.append(f"{speaker} → {target}: {m.content}")
         return "\n".join(lines)
-
-    # --- helpers --------------------------------------------------------------
-
-    @staticmethod
-    def _fan_out(items: list, fn: Callable[..., R], max_parallel: int = 8) -> list[R]:
-        with ThreadPoolExecutor(max_workers=min(len(items), max_parallel)) as pool:
-            return list(pool.map(fn, items))
