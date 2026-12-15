@@ -62,10 +62,7 @@ class Circle:
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
         with self._lock:
-            pending, self._pending = self._pending, []
-            for person, kind in pending:
-                if kind == "leave":
-                    self._drop(person)
+            self._settle_pending()
             if len(self._members) < 2:
                 raise ValueError(
                     f"converse() needs at least 2 members, circle has {len(self._members)}"
@@ -206,6 +203,12 @@ class Circle:
         # Caller holds self._lock.
         if self._by_name.pop(person.name, None) is not None:
             self._members.remove(person)
+
+    def _settle_pending(self) -> None:
+        pending, self._pending = self._pending, []
+        for person, kind in pending:
+            if kind == "leave":
+                self._drop(person)
 
     def _effective_root(self) -> Person | None:
         # Caller holds self._lock.
