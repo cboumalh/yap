@@ -1,6 +1,7 @@
 from yap.circle import BROADCAST, Circle, Message
 from yap.llm import ModelConfig, Provider, build_model
 from yap.person import Person
+from yap.personality import Personality
 
 __all__ = [
     "BROADCAST",
@@ -8,6 +9,7 @@ __all__ = [
     "Message",
     "ModelConfig",
     "Person",
+    "Personality",
     "Provider",
     "build_model",
 ]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 import threading
 from collections import deque
 from collections.abc import Callable, Iterator
@@ -40,6 +41,7 @@ class Circle:
         root: Person | None = None,
         max_pending: int = 32,
         context_turns: int = 10,
+        seed: int | None = None,
     ) -> None:
         members = list(members or [])
         if root is not None and root not in members:
@@ -58,6 +60,8 @@ class Circle:
         self._lock = threading.Lock()
         self._pending: list[tuple[Person, Transition]] = []
         self._stop = threading.Event()
+        # Decides who jumps in uninvited; seed it for reproducible runs.
+        self._rng = random.Random(seed)
 
     # --- public ---------------------------------------------------------------
 
@@ -174,7 +178,7 @@ class Circle:
                 kinds = {p.name: k for p, k in transitions}
             else:
                 msg = queue.popleft()
-                people = self._resolve_recipients(msg.recipients, exclude=msg.speaker)
+                people = self._resolve_recipients(msg)
                 if not people:
                     continue
                 replies = self._fan_out(
@@ -210,14 +214,22 @@ class Circle:
             with self._lock:
                 self._pending[:0] = unspoken
 
-    def _resolve_recipients(
-        self, names: list[str], *, exclude: str | None
-    ) -> list[Person]:
+    def _resolve_recipients(self, msg: Message) -> list[Person]:
+        names = msg.recipients
         with self._lock:
-            candidates = [p for p in self._members if p.name != exclude]
+            candidates = [p for p in self._members if p.name != msg.speaker]
         if BROADCAST in names:
             return candidates
-        return [p for p in candidates if p.name in names]
+        addressed = [p for p in candidates if p.name in names]
+        if msg.speaker is None:
+            # The opening prompt comes from outside the circle: nobody jumps in.
+            return addressed
+        # Each person says how much they want in; the circle rolls the dice.
+        interrupters = [
+            p for p in candidates
+            if p.name not in names and self._rng.random() < p.interrupt_urge()
+        ]
+        return addressed + interrupters
 
     def _drop(self, person: Person) -> None:
         # Caller holds self._lock.
