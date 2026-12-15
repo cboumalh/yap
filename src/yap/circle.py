@@ -234,6 +234,7 @@ class Circle:
                 recipients=reply.recipients,
             )
             recent.append(last)
+            self._record_meeting(speaker)
             yield last
             turn += 1
             lulls = 0
@@ -304,7 +305,7 @@ class Circle:
         *,
         lull: bool = False,
     ) -> Message:
-        header = self._build_header()
+        header = self._build_header(speaker)
         if lull:
             instruction = (
                 f"{header}\n\n"
@@ -344,7 +345,7 @@ class Circle:
     def _prompt_transition(
         self, speaker: Person, kind: Transition, recent: deque[Message]
     ) -> Message:
-        header = self._build_header()
+        header = self._build_header(speaker)
         transcript = (
             self._render_transcript(recent) if recent else "(Nobody has said anything yet.)"
         )
@@ -360,8 +361,8 @@ class Circle:
             )
         return speaker.utter(f"{header}\n\n{transcript}\n\n{cue}", Message)
 
-    def _build_header(self) -> str:
-        # Runs on worker threads while members may change: read a snapshot.
+    def _build_header(self, speaker: Person) -> str:
+        # Read a snapshot: members may change while a prompt is being built.
         with self._lock:
             vibe, members = self._vibe, list(self._members)
         parts = []
@@ -372,7 +373,18 @@ class Circle:
             desc = f" — {p.public_description}" if p.public_description else ""
             lines.append(f"- {p.name}{desc}")
         parts.append("\n".join(lines))
+        # Same snapshot, so who they "know here" matches who's listed.
+        if known := speaker.relationship_notes([p.name for p in members]):
+            parts.append(known)
         return "\n\n".join(parts)
+
+    def _record_meeting(self, speaker: Person) -> None:
+        # Everyone here heard the speaker, and the speaker saw everyone here.
+        with self._lock:
+            present = list(self._members)
+        for p in present:
+            p.meet(speaker.name)
+            speaker.meet(p.name)
 
     def _render_transcript(self, recent: deque[Message]) -> str:
         lines = []

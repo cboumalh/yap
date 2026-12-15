@@ -12,6 +12,7 @@ from strands import Agent
 
 from yap.llm import ModelConfig, build_model
 from yap.personality import Personality
+from yap.relationship import Relationship
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -26,10 +27,12 @@ class Person:
         model_config: ModelConfig | None = None,
         tools: list[Any] | None = None,
         personality: Personality | None = None,
+        relationships: dict[str, Relationship] | None = None,
     ) -> None:
         self.name = name
         self.public_description = public_description
         self.personality = personality or Personality()
+        self.relationships: dict[str, Relationship] = dict(relationships or {})
         self.agent = Agent(
             model=build_model(model_config),
             system_prompt=system_prompt,
@@ -56,6 +59,27 @@ class Person:
 
     def personality_notes(self) -> str:
         return self.personality.notes()
+
+    def relationship_notes(self, present: list[str]) -> str:
+        known, strangers = [], []
+        for name in present:
+            if name == self.name:
+                continue
+            rel = self.relationships.get(name)
+            if rel is None:
+                strangers.append(name)
+            else:
+                known.append(f"- {name}: {rel.describe()}")
+        lines = []
+        if known:
+            lines.append("How you know the people here:\n" + "\n".join(known))
+        if strangers:
+            lines.append(f"You haven't met {', '.join(strangers)} before.")
+        return "\n\n".join(lines)
+
+    def meet(self, name: str) -> None:
+        if name != self.name and name not in self.relationships:
+            self.relationships[name] = Relationship(familiarity="met")
 
     def __call__(self, message: str) -> Any:
         return self.chat(message)
