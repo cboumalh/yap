@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import os
-
 from dotenv import load_dotenv
 
 load_dotenv()
-os.environ.pop("AWS_PROFILE", None)  # force bearer token path
 
 from yap import Circle, Person  # noqa: E402
 
