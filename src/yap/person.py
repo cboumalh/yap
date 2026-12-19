@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from strands import Agent
 
 from yap.llm import ModelConfig, build_model
+from yap.memory import Memory
 from yap.personality import Personality
 from yap.relationship import Relationship
 
@@ -28,11 +29,14 @@ class Person:
         tools: list[Any] | None = None,
         personality: Personality | None = None,
         relationships: dict[str, Relationship] | None = None,
+        memories: list[Memory] | None = None,
     ) -> None:
         self.name = name
         self.public_description = public_description
         self.personality = personality or Personality()
         self.relationships: dict[str, Relationship] = dict(relationships or {})
+        # Oldest first. Carried from circle to circle.
+        self.memories: list[Memory] = list(memories or [])
         self.agent = Agent(
             model=build_model(model_config),
             system_prompt=system_prompt,
@@ -76,6 +80,18 @@ class Person:
         if strangers:
             lines.append(f"You haven't met {', '.join(strangers)} before.")
         return "\n\n".join(lines)
+
+    def remember(self, memory: Memory) -> None:
+        self.memories.append(memory)
+
+    def memory_notes(self, limit: int = 3) -> str:
+        # Only the latest few, so the prompt stays the same size however long they live.
+        recent = self.memories[-limit:] if limit > 0 else []
+        if not recent:
+            return ""
+        return "What you remember from earlier:\n" + "\n".join(
+            f"- {m.describe()}" for m in recent
+        )
 
     def meet(self, name: str) -> None:
         if name != self.name and name not in self.relationships:
