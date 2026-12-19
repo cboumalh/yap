@@ -23,10 +23,10 @@ class Person:
         self,
         name: str,
         *,
-        system_prompt: str | None = None,
+        persona: str | None = None,
         public_description: str | None = None,
-        model_config: ModelConfig | None = None,
-        tools: list[Any] | None = None,
+        brain: ModelConfig | None = None,
+        skills: list[Any] | None = None,
         personality: Personality | None = None,
         relationships: dict[str, Relationship] | None = None,
         memories: list[Memory] | None = None,
@@ -38,9 +38,9 @@ class Person:
         # Oldest first. Carried from circle to circle.
         self.memories: list[Memory] = list(memories or [])
         self.agent = Agent(
-            model=build_model(model_config),
-            system_prompt=system_prompt,
-            tools=tools or [],
+            model=build_model(brain),
+            system_prompt=persona,
+            tools=skills or [],
             callback_handler=None,
         )
 

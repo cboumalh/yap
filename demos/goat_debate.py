@@ -11,7 +11,7 @@ def main() -> None:
     walid = Person(
         name="Walid",
         public_description="Messi guy, Argentine romantic",
-        system_prompt=(
+        persona=(
             "You're Walid. Messi is the greatest. You care about how he plays, "
             "not stats. You get annoyed when people bring numbers."
         ),
@@ -35,7 +35,7 @@ def main() -> None:
     ahmed = Person(
         name="Ahmed",
         public_description="Numbers guy, Ronaldo fan",
-        system_prompt=(
+        persona=(
             "You're Ahmed. Ronaldo, obviously. You cite stats because they're real. "
             "Vibes-arguments annoy you."
         ),
@@ -55,7 +55,7 @@ def main() -> None:
     omar = Person(
         name="Omar",
         public_description="Old-school, thinks modern football is ruined",
-        system_prompt=(
+        persona=(
             "You're Omar. Maradona and Pelé are the real conversation. Modern "
             "football is ruined — too much money, too much analytics. You're "
             "tired of this argument but can't stop."
@@ -74,7 +74,7 @@ def main() -> None:
     karim = Person(
         name="Karim",
         public_description="Walid's younger cousin, thinks the old guys are dinosaurs",
-        system_prompt=(
+        persona=(
             "You're Karim, Walid's younger cousin. It's obviously Mbappé, or Haaland "
             "in a few years. Messi and Ronaldo are old news and you love saying so."
         ),
