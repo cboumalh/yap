@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from yap.hooks.events import Ended, Event, Left, Prompting
 from yap.hooks.registry import HookRegistry
-from yap.message import render_transcript
+from yap.circle.message import render_transcript
 
 if TYPE_CHECKING:
     from yap.hooks.scribe import Scribe

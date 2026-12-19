@@ -4,8 +4,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from yap.circle import Circle, EndReason
-    from yap.message import Message
+    from yap.circle.circle import Circle, EndReason
+    from yap.circle.message import Message
     from yap.person import Person
 
 

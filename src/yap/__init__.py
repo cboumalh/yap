@@ -1,7 +1,6 @@
-from yap.circle import Circle
+from yap.circle import BROADCAST, Circle, Message
 from yap.hooks import HookProvider, Memories, Relationships, Scribe
 from yap.llm import ModelConfig, Provider, build_model
-from yap.message import BROADCAST, Message
 from yap.person import Memory, Person, Personality, Relationship
 
 __all__ = [

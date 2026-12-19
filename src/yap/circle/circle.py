@@ -9,7 +9,7 @@ from typing import Any, Literal, TypeVar
 
 from yap.hooks.events import Ended, Event, Forgot, Joined, Left, Prompting, Said, Started
 from yap.hooks.registry import HookProvider, HookRegistry
-from yap.message import BROADCAST, Message, render_transcript
+from yap.circle.message import BROADCAST, Message, render_transcript
 from yap.person import Person
 
 __all__ = ["BROADCAST", "Circle", "EndReason", "Message", "Transition"]
