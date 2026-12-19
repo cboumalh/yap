@@ -203,7 +203,9 @@ class Circle:
 
         while (reason := why_end()) is None:
             with self._lock:
-                transition = self._pending.pop(0) if self._pending else None
+                # Joins and leaves wait until the opener has put the topic out.
+                opened = last.speaker is not None
+                transition = self._pending.pop(0) if opened and self._pending else None
                 if recent.maxlen != self._context_turns:
                     recent = deque(recent, maxlen=self._context_turns)
 
@@ -311,7 +313,7 @@ class Circle:
                 f"Nobody picked up on that last line; there's a pause in the conversation. "
                 f"Break the silence: pick the thread back up or move things along."
             )
-        elif not recent:
+        elif msg.speaker is None:
             instruction = (
                 f"{header}\n\n"
                 f"You are opening a conversation on this topic:\n\n"
