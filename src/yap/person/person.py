@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from strands import Agent
 
 from yap.llm import ModelConfig, build_model
-from yap.memory import Memory
+from yap.person.memory import Memory
 from yap.person.personality import Personality
 from yap.person.relationship import Relationship
 
