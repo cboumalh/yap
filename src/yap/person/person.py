@@ -12,8 +12,8 @@ from strands import Agent
 
 from yap.llm import ModelConfig, build_model
 from yap.memory import Memory
-from yap.personality import Personality
-from yap.relationship import Relationship
+from yap.person.personality import Personality
+from yap.person.relationship import Relationship
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -42,7 +42,6 @@ class Person:
         self.public_description = public_description
         self.personality = personality or Personality()
         self.relationships: dict[str, Relationship] = dict(relationships or {})
-        # Oldest first. Carried from circle to circle.
         self.memories: list[Memory] = list(memories or [])
         self.agent = Agent(
             model=build_model(brain),
