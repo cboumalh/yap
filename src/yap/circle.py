@@ -375,7 +375,8 @@ class Circle:
         lines = ["Members present:"]
         for p in members:
             desc = f" — {p.public_description}" if p.public_description else ""
-            lines.append(f"- {p.name}{desc}")
+            you = " (you)" if p is speaker else ""
+            lines.append(f"- {p.name}{you}{desc}")
         parts.append("\n".join(lines))
         # Same snapshot, so who they "know here" matches who's listed.
         if known := speaker.relationship_notes([p.name for p in members]):
