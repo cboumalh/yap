@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class Event:
+class CircleEvent:
     circle: Circle
     topic: str
     members: tuple[Person, ...]
@@ -18,37 +18,37 @@ class Event:
 
 
 @dataclass(frozen=True)
-class Started(Event):
+class ConversationStarted(CircleEvent):
     pass
 
 
 @dataclass(frozen=True)
-class Said(Event):
+class MemberSpoke(CircleEvent):
     speaker: Person
     message: Message
 
 
 @dataclass(frozen=True)
-class Joined(Event):
+class MemberJoined(CircleEvent):
     person: Person
 
 
 @dataclass(frozen=True)
-class Left(Event):
+class MemberLeft(CircleEvent):
     person: Person
 
 
 @dataclass(frozen=True)
-class Forgot(Event):
+class LinesForgotten(CircleEvent):
     lines: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
-class Ended(Event):
+class ConversationEnded(CircleEvent):
     reason: EndReason
 
 
 @dataclass(frozen=True)
-class Prompting(Event):
+class PromptBuilding(CircleEvent):
     speaker: Person
     sections: list[str] = field(default_factory=list)

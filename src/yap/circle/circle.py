@@ -7,11 +7,20 @@ from collections.abc import Callable, Generator, Iterator
 from typing import Any, Literal, TypeVar
 
 from yap.circle.message import BROADCAST, Message, render_transcript
-from yap.hooks.events import Ended, Event, Forgot, Joined, Left, Prompting, Said, Started
+from yap.hooks.events import (
+    CircleEvent,
+    ConversationEnded,
+    ConversationStarted,
+    LinesForgotten,
+    MemberJoined,
+    MemberLeft,
+    MemberSpoke,
+    PromptBuilding,
+)
 from yap.hooks.registry import HookProvider, HookRegistry
 from yap.person import Person
 
-E = TypeVar("E", bound=Event)
+E = TypeVar("E", bound=CircleEvent)
 
 Transition = Literal["join", "leave"]
 EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
@@ -107,7 +116,7 @@ class Circle:
     def add_hook(
         self,
         hook: HookProvider | Callable[[Any], None],
-        event_type: type[Event] | None = None,
+        event_type: type[CircleEvent] | None = None,
     ) -> None:
         if isinstance(hook, HookProvider):
             hook.register(self._hooks)
@@ -193,7 +202,7 @@ class Circle:
         # One speaker per turn; each hears everything said before them.
         recent: deque[Message] = deque()
         last = Message(speaker=None, content=prompt, recipients=[opener.name])
-        self._emit(self._event(Started, prompt, recent))
+        self._emit(self._event(ConversationStarted, prompt, recent))
         turn = 0
         lulls = 0
 
@@ -244,17 +253,17 @@ class Circle:
             )
             recent.append(last)
             self._forget_overflow(prompt, recent)
-            self._emit(self._event(Said, prompt, recent, speaker=speaker, message=last))
+            self._emit(self._event(MemberSpoke, prompt, recent, speaker=speaker, message=last))
             if transition and transition[1] == "join":
-                self._emit(self._event(Joined, prompt, recent, person=speaker))
+                self._emit(self._event(MemberJoined, prompt, recent, person=speaker))
             yield last
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
-                self._emit(self._event(Left, prompt, recent, person=speaker))
-        self._emit(self._event(Ended, prompt, recent, reason=reason))
+                self._emit(self._event(MemberLeft, prompt, recent, person=speaker))
+        self._emit(self._event(ConversationEnded, prompt, recent, reason=reason))
         return reason
 
     def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
@@ -262,7 +271,7 @@ class Circle:
             window = self._context_turns
         forgotten = [recent.popleft() for _ in range(len(recent) - window)]
         if forgotten:
-            self._emit(self._event(Forgot, topic, recent, lines=tuple(forgotten)))
+            self._emit(self._event(LinesForgotten, topic, recent, lines=tuple(forgotten)))
 
     def _event(self, kind: type[E], topic: str, recent: deque[Message], **fields: Any) -> E:
         # Every event carries the same snapshot, plus its own fields.
@@ -270,7 +279,7 @@ class Circle:
             members = tuple(self._members)
         return kind(circle=self, topic=topic, members=members, recent=tuple(recent), **fields)
 
-    def _emit(self, event: Event) -> None:
+    def _emit(self, event: CircleEvent) -> None:
         self._hooks.emit(event)
 
     def _requeue(self, unspoken: tuple[Person, Transition]) -> None:
@@ -400,7 +409,7 @@ class Circle:
         # Read a snapshot: members may change while a prompt is being built.
         with self._lock:
             vibe = self._vibe
-        prompting = self._event(Prompting, topic, recent, speaker=speaker)
+        prompting = self._event(PromptBuilding, topic, recent, speaker=speaker)
         members = prompting.members
         parts = []
         if vibe:

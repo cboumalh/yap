@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from strands import Agent
 
-from yap.hooks.events import Forgot, Prompting, Started
+from yap.hooks.events import ConversationStarted, LinesForgotten, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.llm import ModelConfig, build_model
 from yap.circle.message import Message, render_transcript
@@ -37,11 +37,11 @@ class Scribe:
         hooks.add(self._fold)
         hooks.add(self._add_notes)
 
-    def _reset(self, event: Started) -> None:
+    def _reset(self, event: ConversationStarted) -> None:
         self.summary = None
         self._unfolded = []
 
-    def _fold(self, event: Forgot) -> None:
+    def _fold(self, event: LinesForgotten) -> None:
         self._unfolded.extend(event.lines)
         if len(self._unfolded) < self._fold_every:
             return
@@ -62,6 +62,6 @@ class Scribe:
         self.summary = self._agent.structured_output(_Summary, instruction).summary
         self._unfolded = []
 
-    def _add_notes(self, event: Prompting) -> None:
+    def _add_notes(self, event: PromptBuilding) -> None:
         if recap := self.recap():
             event.sections.append(f"Earlier in this conversation:\n{recap}")

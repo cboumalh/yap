@@ -42,7 +42,7 @@ class HookRegistry:
 
 
 def _event_type_of(callback: Callback) -> type:
-    # The type hint on the first parameter: def on_join(event: Joined).
+    # The type hint on the first parameter: def on_join(event: MemberJoined).
     params = list(inspect.signature(callback).parameters.values())
     if not params:
         raise TypeError(f"hook {callback!r} must take the event as its first parameter")

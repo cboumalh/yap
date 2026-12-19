@@ -4,7 +4,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from yap.hooks.events import Ended, Event, Left, Prompting
+from yap.hooks.events import CircleEvent, ConversationEnded, MemberLeft, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.circle.message import render_transcript
 
@@ -25,10 +25,10 @@ class Memories:
         hooks.add(self._on_end)
         hooks.add(self._add_notes)
 
-    def _on_leave(self, event: Left) -> None:
+    def _on_leave(self, event: MemberLeft) -> None:
         self._reflect(event, event.person)
 
-    def _on_end(self, event: Ended) -> None:
+    def _on_end(self, event: ConversationEnded) -> None:
         if len(event.members) == 1:
             self._reflect(event, event.members[0])
             return
@@ -37,11 +37,11 @@ class Memories:
             for p in event.members:
                 pool.submit(self._reflect, event, p)
 
-    def _add_notes(self, event: Prompting) -> None:
+    def _add_notes(self, event: PromptBuilding) -> None:
         if notes := event.speaker.memory_notes(self._limit):
             event.sections.append(notes)
 
-    def _reflect(self, event: Event, person: Person) -> None:
+    def _reflect(self, event: CircleEvent, person: Person) -> None:
         if not event.recent:
             return
         people = tuple(dict.fromkeys(
