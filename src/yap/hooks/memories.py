@@ -16,14 +16,6 @@ log = logging.getLogger(__name__)
 
 
 class Memories:
-    """Each person writes a memory when they leave or the conversation ends, and
-    carries their latest few into every prompt, in this circle or any other.
-
-    One model call per person per conversation, plus one per departure. Give it
-    the circle's Scribe so a memory covers the whole conversation, not just the
-    lines still in the transcript window.
-    """
-
     def __init__(self, *, scribe: Scribe | None = None, limit: int = 3) -> None:
         self._scribe = scribe
         self._limit = limit

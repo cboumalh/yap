@@ -5,8 +5,6 @@ from yap.hooks.registry import HookRegistry
 
 
 class Relationships:
-    """Tells each speaker how they know the others, and records who has met whom."""
-
     def register(self, hooks: HookRegistry) -> None:
         hooks.add(self._record_meeting)
         hooks.add(self._add_notes)

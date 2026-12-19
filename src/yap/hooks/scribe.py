@@ -20,13 +20,6 @@ class _Summary(BaseModel):
 
 
 class Scribe:
-    """Keeps a running summary of what fell out of the transcript window, and shows
-    it to every speaker. One model call per `fold_every` forgotten lines.
-
-    Lines not yet folded in are shown as-is, so nothing said is ever missing from
-    the prompt. Keeps state for one conversation at a time: one Scribe per circle.
-    """
-
     def __init__(self, *, brain: ModelConfig | None = None, fold_every: int = 10) -> None:
         self._brain = brain
         self._fold_every = max(1, fold_every)

@@ -13,20 +13,10 @@ Callback = Callable[[Any], None]
 
 @runtime_checkable
 class HookProvider(Protocol):
-    """Something that registers several callbacks at once, sharing its own state."""
-
     def register(self, hooks: HookRegistry) -> None: ...
 
 
 class HookRegistry:
-    """Callbacks keyed by event class. Not tied to any one owner: anything that
-    fires events can keep one.
-
-    A callback gets every event that is an instance of the class it was
-    registered for, so registering for a base class gets all its subclasses.
-    Callbacks run in registration order. One that raises is logged and skipped.
-    """
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._entries: list[tuple[type, Callback]] = []
