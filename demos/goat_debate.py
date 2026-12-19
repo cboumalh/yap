@@ -4,7 +4,17 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from yap import BROADCAST, Circle, Message, Person, Personality, Relationship  # noqa: E402
+from yap import (  # noqa: E402
+    BROADCAST,
+    Circle,
+    Memories,
+    Message,
+    Person,
+    Personality,
+    Relationship,
+    Relationships,
+    Scribe,
+)
 
 
 def main() -> None:
@@ -87,8 +97,10 @@ def main() -> None:
         },
     )
 
+    scribe = Scribe()
     circle = Circle(
         members=[walid, ahmed, omar],
+        hooks=[Relationships(), scribe, Memories(scribe=scribe)],
         vibe=(
             "2 a.m. at the cafe, coffee cold, the argument that never ends. "
             "Casual spoken register — the way friends actually argue. "

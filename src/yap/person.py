@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from strands import Agent
 
 from yap.llm import ModelConfig, build_model
@@ -16,6 +16,13 @@ from yap.personality import Personality
 from yap.relationship import Relationship
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class _Note(BaseModel):
+    note: str = Field(
+        ...,
+        description="A private note to yourself, in your own voice: one or two sentences.",
+    )
 
 
 class Person:
@@ -83,6 +90,28 @@ class Person:
 
     def remember(self, memory: Memory) -> None:
         self.memories.append(memory)
+
+    def reflect(
+        self,
+        topic: str,
+        transcript: str,
+        *,
+        earlier: str | None = None,
+        people: tuple[str, ...] = (),
+    ) -> Memory:
+        # Turn a conversation they were in into a memory, in their own voice.
+        before = f"How it went before that:\n{earlier}\n\n" if earlier else ""
+        instruction = (
+            f"You just took part in a conversation about:\n\n{topic}\n\n"
+            f"{before}"
+            f"The last stretch:\n{transcript}\n\n"
+            f"Write a private note to yourself about how it went, in your own voice: "
+            f"what stuck with you, who you clicked or clashed with. One or two sentences."
+        )
+        note = self.utter(instruction, _Note).note
+        memory = Memory(note=note, topic=topic, people=people)
+        self.remember(memory)
+        return memory
 
     def memory_notes(self, limit: int = 3) -> str:
         # Only the latest few, so the prompt stays the same size however long they live.
