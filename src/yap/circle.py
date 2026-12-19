@@ -78,6 +78,7 @@ class Circle:
     def stop(self) -> None:
         # Safe from any thread. The running conversation ends after the
         # current turn; replies still in flight finish but aren't yielded.
+        # If none is running yet, the next one ends before its first turn.
         self._stop.set()
 
     def is_running(self) -> bool:
@@ -171,7 +172,6 @@ class Circle:
                     f"converse() needs at least 2 members, circle has {len(self._members)}"
                 )
             opener = self._effective_root()
-            self._stop.clear()
             self._running = True
             self._end_reason = None
         reason: EndReason = "error"
@@ -185,6 +185,9 @@ class Circle:
             with self._lock:
                 self._running = False
                 self._end_reason = reason
+                # Cleared at the end, not the start: a stop() made after converse()
+                # but before the first next() must still count.
+                self._stop.clear()
 
     def _turns(
         self, prompt: str, opener: Person, max_turns: int
@@ -208,7 +211,11 @@ class Circle:
             with self._lock:
                 # Joins and leaves wait until the opener has put the topic out.
                 opened = last.speaker is not None
-                transition = self._pending.pop(0) if opened and self._pending else None
+                transition = (
+                    t if opened and self._pending
+                    and (t := self._pending.pop(0))[0] in self._members
+                    else None
+                )
                 if recent.maxlen != self._context_turns:
                     recent = deque(recent, maxlen=self._context_turns)
 
