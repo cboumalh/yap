@@ -68,17 +68,8 @@ class Circle:
     # --- public ---------------------------------------------------------------
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
-        with self._lock:
-            if self._running:
-                raise RuntimeError("a conversation is already running in this circle")
-            self._settle_pending()
-            if len(self._members) < 2:
-                raise ValueError(
-                    f"converse() needs at least 2 members, circle has {len(self._members)}"
-                )
-            opener = self._effective_root()
-        self._stop.clear()
-        return self._converse(prompt, opener, max_turns)
+        # Nothing runs (or is checked) until the first next().
+        return self._converse(prompt, max_turns)
 
     def stop(self) -> None:
         # Safe from any thread. The running conversation ends after the
@@ -165,12 +156,19 @@ class Circle:
 
     # --- private --------------------------------------------------------------
 
-    def _converse(self, prompt: str, opener: Person, max_turns: int) -> Iterator[Message]:
+    def _converse(self, prompt: str, max_turns: int) -> Iterator[Message]:
         with self._lock:
-            # converse() checks too, but two of them can be created before
-            # either starts; this check-and-set is the one that counts.
+            # Checked and set here, when iteration starts, so a generator that is
+            # never iterated can't leave the circle marked as running.
             if self._running:
                 raise RuntimeError("a conversation is already running in this circle")
+            self._settle_pending()
+            if len(self._members) < 2:
+                raise ValueError(
+                    f"converse() needs at least 2 members, circle has {len(self._members)}"
+                )
+            opener = self._effective_root()
+            self._stop.clear()
             self._running = True
             self._end_reason = None
         reason: EndReason = "error"
