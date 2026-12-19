@@ -4,31 +4,24 @@ import random
 import threading
 from collections import deque
 from collections.abc import Generator, Iterator
-from typing import Literal
+from collections.abc import Callable
+from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel, Field
-
+from yap.hooks.events import Ended, Event, Forgot, Joined, Left, Prompting, Said, Started
+from yap.hooks.registry import HookProvider, HookRegistry
+from yap.circle.message import BROADCAST, Message, render_transcript
 from yap.person import Person
 
-BROADCAST = "*"
+__all__ = ["BROADCAST", "Circle", "EndReason", "Message", "Transition"]
+
+E = TypeVar("E", bound=Event)
 
 Transition = Literal["join", "leave"]
 EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
 
 
-class Message(BaseModel):
-    speaker: str | None = Field(
-        default=None,
-        description="Name of the speaker. None for the initial prompt.",
-    )
-    content: str = Field(..., description="What you want to say, in character.")
-    recipients: list[str] = Field(
-        default_factory=lambda: [BROADCAST],
-        description=(
-            "Names of members you are addressing, or ['*'] to address everyone. "
-            "Use names exactly as given."
-        ),
-    )
+def _name_of(person: Person | str) -> str:
+    return person if isinstance(person, str) else person.name
 
 
 class Circle:
@@ -41,6 +34,7 @@ class Circle:
         context_turns: int = 10,
         max_lulls: int = 2,
         seed: int | None = None,
+        hooks: list[HookProvider | Callable[[Any], None]] | None = None,
     ) -> None:
         members = list(members or [])
         if root is not None and root not in members:
@@ -64,25 +58,20 @@ class Circle:
         self._end_reason: EndReason | None = None
         # Decides who jumps in uninvited; seed it for reproducible runs.
         self._rng = random.Random(seed)
+        self._hooks = HookRegistry()
+        for hook in hooks or []:
+            self.add_hook(hook)
 
     # --- public ---------------------------------------------------------------
 
     def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
-        with self._lock:
-            if self._running:
-                raise RuntimeError("a conversation is already running in this circle")
-            self._settle_pending()
-            if len(self._members) < 2:
-                raise ValueError(
-                    f"converse() needs at least 2 members, circle has {len(self._members)}"
-                )
-            opener = self._effective_root()
-        self._stop.clear()
-        return self._converse(prompt, opener, max_turns)
+        # Nothing runs (or is checked) until the first next().
+        return self._converse(prompt, max_turns)
 
     def stop(self) -> None:
         # Safe from any thread. The running conversation ends after the
         # current turn; replies still in flight finish but aren't yielded.
+        # If none is running yet, the next one ends before its first turn.
         self._stop.set()
 
     def is_running(self) -> bool:
@@ -105,7 +94,7 @@ class Circle:
             self._pending.append((person, "join"))
 
     def remove(self, person: Person | str) -> None:
-        name = person if isinstance(person, str) else person.name
+        name = _name_of(person)
         with self._lock:
             member = self._by_name.get(name)
             if member is None:
@@ -118,6 +107,16 @@ class Circle:
             if (member, "leave") not in self._pending:
                 self._pending.append((member, "leave"))
 
+    def add_hook(
+        self,
+        hook: HookProvider | Callable[[Any], None],
+        event_type: type[Event] | None = None,
+    ) -> None:
+        if isinstance(hook, HookProvider):
+            hook.register(self._hooks)
+        else:
+            self._hooks.add(hook, event_type)
+
     def get_members(self) -> list[Person]:
         with self._lock:
             return list(self._members)
@@ -127,7 +126,7 @@ class Circle:
             return self._by_name.get(name)
 
     def has_member(self, person: Person | str) -> bool:
-        name = person if isinstance(person, str) else person.name
+        name = _name_of(person)
         with self._lock:
             return name in self._by_name
 
@@ -140,7 +139,7 @@ class Circle:
             if person is None:
                 self._root = None
                 return
-            name = person if isinstance(person, str) else person.name
+            name = _name_of(person)
             member = self._by_name.get(name)
             if member is None:
                 raise KeyError(f"{name!r} is not in the circle")
@@ -160,17 +159,22 @@ class Circle:
         return len(self._members)
 
     def __contains__(self, person: object) -> bool:
-        name = person if isinstance(person, str) else getattr(person, "name", None)
-        return isinstance(name, str) and self.has_member(name)
+        return isinstance(person, (str, Person)) and self.has_member(person)
 
     # --- private --------------------------------------------------------------
 
-    def _converse(self, prompt: str, opener: Person, max_turns: int) -> Iterator[Message]:
+    def _converse(self, prompt: str, max_turns: int) -> Iterator[Message]:
         with self._lock:
-            # converse() checks too, but two of them can be created before
-            # either starts; this check-and-set is the one that counts.
+            # Checked and set here, when iteration starts, so a generator that is
+            # never iterated can't leave the circle marked as running.
             if self._running:
                 raise RuntimeError("a conversation is already running in this circle")
+            self._settle_pending()
+            if len(self._members) < 2:
+                raise ValueError(
+                    f"converse() needs at least 2 members, circle has {len(self._members)}"
+                )
+            opener = self._effective_root()
             self._running = True
             self._end_reason = None
         reason: EndReason = "error"
@@ -184,13 +188,15 @@ class Circle:
             with self._lock:
                 self._running = False
                 self._end_reason = reason
+                self._stop.clear()
 
     def _turns(
         self, prompt: str, opener: Person, max_turns: int
     ) -> Generator[Message, None, EndReason]:
         # One speaker per turn; each hears everything said before them.
-        recent: deque[Message] = deque(maxlen=self._context_turns)
+        recent: deque[Message] = deque()
         last = Message(speaker=None, content=prompt, recipients=[opener.name])
+        self._emit(self._event(Started, prompt, recent))
         turn = 0
         lulls = 0
 
@@ -205,28 +211,34 @@ class Circle:
 
         while (reason := why_end()) is None:
             with self._lock:
-                transition = self._pending.pop(0) if self._pending else None
-                if recent.maxlen != self._context_turns:
-                    recent = deque(recent, maxlen=self._context_turns)
+                # Joins and leaves wait until the opener has put the topic out.
+                opened = last.speaker is not None
+                transition = (
+                    t if opened and self._pending
+                    and (t := self._pending.pop(0))[0] in self._members
+                    else None
+                )
 
             if transition:
                 speaker, kind = transition
-                reply = self._prompt_transition(speaker, kind, recent)
+                reply = self._prompt_transition(speaker, kind, prompt, recent)
             else:
                 speaker = self._next_speaker(last, lull=lulls > 0)
                 if speaker is None:
                     # Nobody picked it up: silence. Enough of those and it's over.
                     lulls += 1
                     if lulls > self._max_lulls:
-                        return "lull"
+                        reason = "lull"
+                        break
                     continue
-                reply = self._prompt_speaker(speaker, last, recent, lull=lulls > 0)
+                reply = self._prompt_speaker(speaker, last, prompt, recent, lull=lulls > 0)
 
             if self._stop.is_set():
                 # Stopped while this reply was in flight: drop it.
                 if transition:
                     self._requeue(transition)
-                return "stopped"
+                reason = "stopped"
+                break
 
             last = Message(
                 speaker=speaker.name,
@@ -234,14 +246,35 @@ class Circle:
                 recipients=reply.recipients,
             )
             recent.append(last)
-            self._record_meeting(speaker)
+            self._forget_overflow(prompt, recent)
+            self._emit(self._event(Said, prompt, recent, speaker=speaker, message=last))
+            if transition and transition[1] == "join":
+                self._emit(self._event(Joined, prompt, recent, person=speaker))
             yield last
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
+                self._emit(self._event(Left, prompt, recent, person=speaker))
+        self._emit(self._event(Ended, prompt, recent, reason=reason))
         return reason
+
+    def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
+        with self._lock:
+            window = self._context_turns
+        forgotten = [recent.popleft() for _ in range(len(recent) - window)]
+        if forgotten:
+            self._emit(self._event(Forgot, topic, recent, lines=tuple(forgotten)))
+
+    def _event(self, kind: type[E], topic: str, recent: deque[Message], **fields: Any) -> E:
+        # Every event carries the same snapshot, plus its own fields.
+        with self._lock:
+            members = tuple(self._members)
+        return kind(circle=self, topic=topic, members=members, recent=tuple(recent), **fields)
+
+    def _emit(self, event: Event) -> None:
+        self._hooks.emit(event)
 
     def _requeue(self, unspoken: tuple[Person, Transition]) -> None:
         # A join/leave that never got its turn stays pending, ahead of newer ones.
@@ -301,19 +334,20 @@ class Circle:
         self,
         speaker: Person,
         msg: Message,
+        topic: str,
         recent: deque[Message],
         *,
         lull: bool = False,
     ) -> Message:
-        header = self._build_header(speaker)
+        header = self._build_header(speaker, topic, recent)
         if lull:
             instruction = (
                 f"{header}\n\n"
-                f"{self._render_transcript(recent)}\n\n"
+                f"{render_transcript(recent)}\n\n"
                 f"Nobody picked up on that last line; there's a pause in the conversation. "
                 f"Break the silence: pick the thread back up or move things along."
             )
-        elif not recent:
+        elif msg.speaker is None:
             instruction = (
                 f"{header}\n\n"
                 f"You are opening a conversation on this topic:\n\n"
@@ -332,7 +366,7 @@ class Circle:
                 )
             instruction = (
                 f"{header}\n\n"
-                f"{self._render_transcript(recent)}\n\n"
+                f"{render_transcript(recent)}\n\n"
                 f"{addressed}\n\n"
                 f"It is your turn. Respond in character."
             )
@@ -343,54 +377,44 @@ class Circle:
         return speaker.utter(instruction, Message)
 
     def _prompt_transition(
-        self, speaker: Person, kind: Transition, recent: deque[Message]
+        self, speaker: Person, kind: Transition, topic: str, recent: deque[Message]
     ) -> Message:
-        header = self._build_header(speaker)
+        header = self._build_header(speaker, topic, recent)
         transcript = (
-            self._render_transcript(recent) if recent else "(Nobody has said anything yet.)"
+            render_transcript(recent) if recent else "(Nobody has said anything yet.)"
         )
         if kind == "join":
             cue = (
                 "You just walked up and joined this group. Introduce yourself quickly "
-                "and jump into what they're talking about: one or two sentences, "
-                "under 30 words."
+                "and jump into what they're talking about."
             )
         else:
             cue = (
-                "You have to head out now. Say a quick goodbye in character: "
-                "one or two sentences, under 25 words. Don't start anything new."
+                "You have to head out now. Say a quick goodbye in character. "
+                "Don't start anything new."
             )
-        return speaker.utter(f"{header}\n\n{transcript}\n\n{cue}", Message)
+        instruction = f"{header}\n\n{transcript}\n\n{cue}"
+        # Length comes from the personality, same as a regular turn.
+        if notes := speaker.personality_notes():
+            instruction += f"\n\n{notes}"
+        return speaker.utter(instruction, Message)
 
-    def _build_header(self, speaker: Person) -> str:
+    def _build_header(self, speaker: Person, topic: str, recent: deque[Message]) -> str:
         # Read a snapshot: members may change while a prompt is being built.
         with self._lock:
-            vibe, members = self._vibe, list(self._members)
+            vibe = self._vibe
+        prompting = self._event(Prompting, topic, recent, speaker=speaker)
+        members = prompting.members
         parts = []
         if vibe:
             parts.append(vibe)
         lines = ["Members present:"]
         for p in members:
             desc = f" — {p.public_description}" if p.public_description else ""
-            lines.append(f"- {p.name}{desc}")
+            you = " (you)" if p is speaker else ""
+            lines.append(f"- {p.name}{you}{desc}")
         parts.append("\n".join(lines))
-        # Same snapshot, so who they "know here" matches who's listed.
-        if known := speaker.relationship_notes([p.name for p in members]):
-            parts.append(known)
+        # Same snapshot as the list above, so hooks see who's listed.
+        self._emit(prompting)
+        parts.extend(prompting.sections)
         return "\n\n".join(parts)
-
-    def _record_meeting(self, speaker: Person) -> None:
-        # Everyone here heard the speaker, and the speaker saw everyone here.
-        with self._lock:
-            present = list(self._members)
-        for p in present:
-            p.meet(speaker.name)
-            speaker.meet(p.name)
-
-    def _render_transcript(self, recent: deque[Message]) -> str:
-        lines = []
-        for m in recent:
-            target = "everyone" if BROADCAST in m.recipients else ", ".join(m.recipients)
-            speaker = m.speaker or "(prompt)"
-            lines.append(f"{speaker} → {target}: {m.content}")
-        return "\n".join(lines)

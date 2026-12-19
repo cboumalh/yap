@@ -7,14 +7,22 @@ from __future__ import annotations
 
 from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from strands import Agent
 
 from yap.llm import ModelConfig, build_model
-from yap.personality import Personality
-from yap.relationship import Relationship
+from yap.person.memory import Memory
+from yap.person.personality import Personality
+from yap.person.relationship import Relationship
 
 T = TypeVar("T", bound=BaseModel)
+
+
+class _Note(BaseModel):
+    note: str = Field(
+        ...,
+        description="A private note to yourself, in your own voice: one or two sentences.",
+    )
 
 
 class Person:
@@ -22,21 +30,23 @@ class Person:
         self,
         name: str,
         *,
-        system_prompt: str | None = None,
+        persona: str | None = None,
         public_description: str | None = None,
-        model_config: ModelConfig | None = None,
-        tools: list[Any] | None = None,
+        brain: ModelConfig | None = None,
+        skills: list[Any] | None = None,
         personality: Personality | None = None,
         relationships: dict[str, Relationship] | None = None,
+        memories: list[Memory] | None = None,
     ) -> None:
         self.name = name
         self.public_description = public_description
         self.personality = personality or Personality()
         self.relationships: dict[str, Relationship] = dict(relationships or {})
+        self.memories: list[Memory] = list(memories or [])
         self.agent = Agent(
-            model=build_model(model_config),
-            system_prompt=system_prompt,
-            tools=tools or [],
+            model=build_model(brain),
+            system_prompt=persona,
+            tools=skills or [],
             callback_handler=None,
         )
 
@@ -76,6 +86,40 @@ class Person:
         if strangers:
             lines.append(f"You haven't met {', '.join(strangers)} before.")
         return "\n\n".join(lines)
+
+    def remember(self, memory: Memory) -> None:
+        self.memories.append(memory)
+
+    def reflect(
+        self,
+        topic: str,
+        transcript: str,
+        *,
+        earlier: str | None = None,
+        people: tuple[str, ...] = (),
+    ) -> Memory:
+        # Turn a conversation they were in into a memory, in their own voice.
+        before = f"How it went before that:\n{earlier}\n\n" if earlier else ""
+        instruction = (
+            f"You just took part in a conversation about:\n\n{topic}\n\n"
+            f"{before}"
+            f"The last stretch:\n{transcript}\n\n"
+            f"Write a private note to yourself about how it went, in your own voice: "
+            f"what stuck with you, who you clicked or clashed with. One or two sentences."
+        )
+        note = self.utter(instruction, _Note).note
+        memory = Memory(note=note, topic=topic, people=people)
+        self.remember(memory)
+        return memory
+
+    def memory_notes(self, limit: int = 3) -> str:
+        # Only the latest few, so the prompt stays the same size however long they live.
+        recent = self.memories[-limit:] if limit > 0 else []
+        if not recent:
+            return ""
+        return "What you remember from earlier:\n" + "\n".join(
+            f"- {m.describe()}" for m in recent
+        )
 
     def meet(self, name: str) -> None:
         if name != self.name and name not in self.relationships:
