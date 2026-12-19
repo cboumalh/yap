@@ -16,6 +16,10 @@ Transition = Literal["join", "leave"]
 EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
 
 
+def _name_of(person: Person | str) -> str:
+    return person if isinstance(person, str) else person.name
+
+
 class Message(BaseModel):
     speaker: str | None = Field(
         default=None,
@@ -96,7 +100,7 @@ class Circle:
             self._pending.append((person, "join"))
 
     def remove(self, person: Person | str) -> None:
-        name = person if isinstance(person, str) else person.name
+        name = _name_of(person)
         with self._lock:
             member = self._by_name.get(name)
             if member is None:
@@ -118,7 +122,7 @@ class Circle:
             return self._by_name.get(name)
 
     def has_member(self, person: Person | str) -> bool:
-        name = person if isinstance(person, str) else person.name
+        name = _name_of(person)
         with self._lock:
             return name in self._by_name
 
@@ -131,7 +135,7 @@ class Circle:
             if person is None:
                 self._root = None
                 return
-            name = person if isinstance(person, str) else person.name
+            name = _name_of(person)
             member = self._by_name.get(name)
             if member is None:
                 raise KeyError(f"{name!r} is not in the circle")
@@ -151,8 +155,7 @@ class Circle:
         return len(self._members)
 
     def __contains__(self, person: object) -> bool:
-        name = person if isinstance(person, str) else getattr(person, "name", None)
-        return isinstance(name, str) and self.has_member(name)
+        return isinstance(person, (str, Person)) and self.has_member(person)
 
     # --- private --------------------------------------------------------------
 
