@@ -185,8 +185,6 @@ class Circle:
             with self._lock:
                 self._running = False
                 self._end_reason = reason
-                # Cleared at the end, not the start: a stop() made after converse()
-                # but before the first next() must still count.
                 self._stop.clear()
 
     def _turns(
