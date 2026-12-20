@@ -4,7 +4,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from yap.hooks.events import CircleEvent, ConversationEnded, MemberLeft, PromptBuilding
+from yap.hooks.events import ConversationEnded, MemberLeft, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.circle.dialogue import render_transcript
 
@@ -43,7 +43,7 @@ class Memories:
         if notes := event.speaker.memory_notes(self._limit):
             event.sections.append(notes)
 
-    def _reflect(self, event: CircleEvent, person: Person) -> None:
+    def _reflect(self, event: MemberLeft | ConversationEnded, person: Person) -> None:
         if not event.recent:
             return
         people = tuple(dict.fromkeys(

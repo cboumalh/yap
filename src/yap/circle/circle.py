@@ -191,35 +191,23 @@ class Circle:
             opener = self._effective_root()
             self._running = True
             self._end_reason = None
+        recent: deque[Message] = deque()
         reason: EndReason = "error"
         try:
-            reason = yield from self._turns(prompt, opener, max_turns)
+            self._emit(self._event(ConversationStarted, prompt))
+            reason = yield from self._talk(prompt, opener, max_turns, recent)
         except GeneratorExit:
             # The caller stopped iterating (break, close, garbage collected).
             reason = "closed"
             raise
         finally:
+            # Every start gets an end, however the conversation stops.
+            self._emit(self._event(ConversationEnded, prompt, reason=reason, recent=tuple(recent)))
             with self._lock:
                 self._running = False
                 self._end_reason = reason
                 self._stop.clear()
-
-    def _turns(
-        self, prompt: str, opener: Person, max_turns: int
-    ) -> Generator[ConversationEvent, None, EndReason]:
-        recent: deque[Message] = deque()
-        self._emit(self._event(ConversationStarted, prompt, recent))
-        ended: EndReason = "error"
-        try:
-            ended = yield from self._talk(prompt, opener, max_turns, recent)
-        except GeneratorExit:
-            ended = "closed"
-            raise
-        finally:
-            # Every start gets an end, however the conversation stops.
-            self._emit(self._event(ConversationEnded, prompt, recent, reason=ended))
-        yield Ended(reason=ended)
-        return ended
+        yield Ended(reason=reason)
 
     def _talk(
         self, prompt: str, opener: Person, max_turns: int, recent: deque[Message]
@@ -287,16 +275,18 @@ class Circle:
             )
             recent.append(last)
             self._forget_overflow(prompt, recent)
-            self._emit(self._event(MemberSpoke, prompt, recent, speaker=speaker, message=last))
+            self._emit(self._event(
+                MemberSpoke, prompt, speaker=speaker, message=last, recent=tuple(recent)
+            ))
             if transition and transition[1] == "join":
-                self._emit(self._event(MemberJoined, prompt, recent, person=speaker))
+                self._emit(self._event(MemberJoined, prompt, person=speaker, recent=tuple(recent)))
             yield Spoke(character_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
-                self._emit(self._event(MemberLeft, prompt, recent, person=speaker))
+                self._emit(self._event(MemberLeft, prompt, person=speaker, recent=tuple(recent)))
                 yield Left(character=speaker.name, character_id=speaker.id)
         return reason
 
@@ -305,12 +295,12 @@ class Circle:
             window = self._context_turns
         forgotten = [recent.popleft() for _ in range(len(recent) - window)]
         if forgotten:
-            self._emit(self._event(LinesForgotten, topic, recent, lines=tuple(forgotten)))
+            self._emit(self._event(LinesForgotten, topic, lines=tuple(forgotten)))
 
-    def _event(self, kind: type[E], topic: str, recent: deque[Message], **fields: Any) -> E:
+    def _event(self, kind: type[E], topic: str, **fields: Any) -> E:
         # Every event carries the same snapshot, plus its own fields.
         members = tuple(self.get_members())
-        return kind(circle=self, topic=topic, members=members, recent=tuple(recent), **fields)
+        return kind(circle=self, topic=topic, members=members, **fields)
 
     def _emit(self, event: CircleEvent) -> None:
         self._hooks.emit(event)
@@ -411,7 +401,7 @@ class Circle:
         # Read a snapshot: members may change while a prompt is being built.
         with self._lock:
             vibe = self._vibe
-        prompting = self._event(PromptBuilding, topic, recent, speaker=speaker)
+        prompting = self._event(PromptBuilding, topic, speaker=speaker, recent=tuple(recent))
         members = prompting.members
         parts = []
         if vibe:

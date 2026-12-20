@@ -15,7 +15,6 @@ class CircleEvent:
     circle: Circle
     topic: str
     members: tuple[Person, ...]
-    recent: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
@@ -27,16 +26,19 @@ class ConversationStarted(CircleEvent):
 class MemberSpoke(CircleEvent):
     speaker: Person
     message: Message
+    recent: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
 class MemberJoined(CircleEvent):
     person: Person
+    recent: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
 class MemberLeft(CircleEvent):
     person: Person
+    recent: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
@@ -47,9 +49,11 @@ class LinesForgotten(CircleEvent):
 @dataclass(frozen=True)
 class ConversationEnded(CircleEvent):
     reason: EndReason
+    recent: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
 class PromptBuilding(CircleEvent):
     speaker: Person
+    recent: tuple[Message, ...]
     sections: list[str] = field(default_factory=list)
