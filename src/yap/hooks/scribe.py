@@ -6,7 +6,7 @@ from strands import Agent
 from yap.hooks.events import ConversationStarted, LinesForgotten, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.llm import ModelConfig, build_model
-from yap.circle.message import Message, render_transcript
+from yap.circle.dialogue import Message, render_transcript
 
 SCRIBE_PERSONA = (
     "You keep running notes on a group conversation. Neutral, third person, "

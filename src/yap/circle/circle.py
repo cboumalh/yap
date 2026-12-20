@@ -6,7 +6,18 @@ from collections import deque
 from collections.abc import Callable, Generator, Iterator
 from typing import Any, Literal, TypeVar
 
-from yap.circle.message import BROADCAST, Message, render_transcript
+from yap.circle.dialogue import BROADCAST, Message, Reply, render_transcript
+from yap.circle.events import (
+    CharacterAction,
+    ConversationEvent,
+    Ended,
+    EndReason,
+    Joined,
+    Left,
+    Silence,
+    Spoke,
+    Thinking,
+)
 from yap.hooks.events import (
     CircleEvent,
     ConversationEnded,
@@ -23,7 +34,6 @@ from yap.person import Person
 E = TypeVar("E", bound=CircleEvent)
 
 Transition = Literal["join", "leave"]
-EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
 
 
 def _name_of(person: Person | str) -> str:
@@ -70,7 +80,7 @@ class Circle:
 
     # --- public ---------------------------------------------------------------
 
-    def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[Message]:
+    def converse(self, prompt: str, *, max_turns: int = -1) -> Iterator[ConversationEvent]:
         # Nothing runs (or is checked) until the first next().
         return self._converse(prompt, max_turns)
 
@@ -169,7 +179,7 @@ class Circle:
 
     # --- private --------------------------------------------------------------
 
-    def _converse(self, prompt: str, max_turns: int) -> Iterator[Message]:
+    def _converse(self, prompt: str, max_turns: int) -> Iterator[ConversationEvent]:
         with self._lock:
             # Checked and set here, when iteration starts, so a generator that is
             # never iterated can't leave the circle marked as running.
@@ -198,7 +208,7 @@ class Circle:
 
     def _turns(
         self, prompt: str, opener: Person, max_turns: int
-    ) -> Generator[Message, None, EndReason]:
+    ) -> Generator[ConversationEvent, None, EndReason]:
         # One speaker per turn; each hears everything said before them.
         recent: deque[Message] = deque()
         last = Message(speaker=None, content=prompt, recipients=[opener.name])
@@ -227,7 +237,8 @@ class Circle:
 
             if transition:
                 speaker, kind = transition
-                reply = self._prompt_transition(speaker, kind, prompt, recent)
+                if kind == "join":
+                    yield Joined(character=speaker.name, character_id=speaker.id)
             else:
                 speaker = self._next_speaker(last, lull=lulls > 0)
                 if speaker is None:
@@ -236,10 +247,18 @@ class Circle:
                     if lulls > self._max_lulls:
                         reason = "lull"
                         break
+                    yield Silence()
                     continue
-                reply = self._prompt_speaker(speaker, last, prompt, recent, lull=lulls > 0)
 
-            if self._stop.is_set():
+            yield Thinking(character=speaker.name, character_id=speaker.id)
+            reply = None
+            if not self._stop.is_set():
+                if transition:
+                    reply = self._prompt_transition(speaker, transition[1], prompt, recent)
+                else:
+                    reply = self._prompt_speaker(speaker, last, prompt, recent, lull=lulls > 0)
+
+            if reply is None or self._stop.is_set():
                 # Stopped while this reply was in flight: drop it.
                 if transition:
                     self._requeue(transition)
@@ -256,15 +275,29 @@ class Circle:
             self._emit(self._event(MemberSpoke, prompt, recent, speaker=speaker, message=last))
             if transition and transition[1] == "join":
                 self._emit(self._event(MemberJoined, prompt, recent, person=speaker))
-            yield last
+            yield Spoke(
+                character_id=speaker.id,
+                message=last,
+                action=self._action(speaker, reply, arriving_or_leaving=bool(transition)),
+            )
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
                 self._emit(self._event(MemberLeft, prompt, recent, person=speaker))
+                yield Left(character=speaker.name, character_id=speaker.id)
         self._emit(self._event(ConversationEnded, prompt, recent, reason=reason))
+        yield Ended(reason=reason)
         return reason
+
+    def _action(
+        self, speaker: Person, reply: Reply, *, arriving_or_leaving: bool
+    ) -> CharacterAction | None:
+        gesture = reply.gesture or ("wave" if arriving_or_leaving else None)
+        if gesture is None:
+            return None
+        return CharacterAction(character=speaker.name, character_id=speaker.id, action=gesture)
 
     def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
         with self._lock:
@@ -344,7 +377,7 @@ class Circle:
         recent: deque[Message],
         *,
         lull: bool = False,
-    ) -> Message:
+    ) -> Reply:
         header = self._build_header(speaker, topic, recent)
         if lull:
             instruction = (
@@ -380,11 +413,11 @@ class Circle:
         # Last, so it's the freshest instruction and wins over a general vibe.
         if notes := speaker.personality_notes():
             instruction += f"\n\n{notes}"
-        return speaker.utter(instruction, Message)
+        return speaker.utter(instruction, Reply)
 
     def _prompt_transition(
         self, speaker: Person, kind: Transition, topic: str, recent: deque[Message]
-    ) -> Message:
+    ) -> Reply:
         header = self._build_header(speaker, topic, recent)
         transcript = (
             render_transcript(recent) if recent else "(Nobody has said anything yet.)"
@@ -403,7 +436,7 @@ class Circle:
         # Length comes from the personality, same as a regular turn.
         if notes := speaker.personality_notes():
             instruction += f"\n\n{notes}"
-        return speaker.utter(instruction, Message)
+        return speaker.utter(instruction, Reply)
 
     def _build_header(self, speaker: Person, topic: str, recent: deque[Message]) -> str:
         # Read a snapshot: members may change while a prompt is being built.

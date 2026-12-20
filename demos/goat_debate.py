@@ -7,6 +7,9 @@ load_dotenv()
 from yap import (  # noqa: E402
     BROADCAST,
     Circle,
+    Ended,
+    Joined,
+    Left,
     Memories,
     Message,
     Person,
@@ -14,6 +17,8 @@ from yap import (  # noqa: E402
     Relationship,
     Relationships,
     Scribe,
+    Silence,
+    Spoke,
 )
 
 
@@ -111,21 +116,35 @@ def main() -> None:
     }
 
     prev = None
-    for line, msg in enumerate(circle.converse("Who's the GOAT in soccer?", max_turns=20), 1):
-        _show(msg, cut_in=_is_cut_in(msg, prev))
-        prev = msg
-        if event := events.get(line):
-            note, happen = event
-            print(f"   ~ {note} ~\n")
-            happen()
-            prev = None  # next up is an intro or goodbye, not a cut-in
+    lines = 0
+    for event in circle.converse("Who's the GOAT in soccer?", max_turns=20):
+        match event:
+            case Spoke():
+                _show(event, cut_in=_is_cut_in(event.message, prev))
+                prev = event.message
+                lines += 1
+                if scripted := events.get(lines):
+                    note, happen = scripted
+                    print(f"   ~ {note} ~\n")
+                    happen()
+                    prev = None  # next up is an intro or goodbye, not a cut-in
+            case Joined():
+                print(f"   + {event.character} joined\n")
+            case Left():
+                print(f"   - {event.character} left\n")
+            case Silence():
+                print("   ...\n")
+            case Ended():
+                print(f"-- conversation ended: {event.reason} --")
 
-    print(f"-- conversation ended: {circle.get_end_reason()} --")
 
-
-def _show(msg: Message, *, cut_in: bool) -> None:
+def _show(event: Spoke, *, cut_in: bool) -> None:
+    msg = event.message
     tag = "  (jumps in)" if cut_in else ""
-    print(f"[{msg.speaker} → {', '.join(msg.recipients)}]{tag}\n{msg.content}\n")
+    gesture = ""
+    if action := event.action:
+        gesture = f"  *{action.action}*"
+    print(f"[{msg.speaker} → {', '.join(msg.recipients)}]{tag}{gesture}\n{msg.content}\n")
 
 
 def _is_cut_in(msg: Message, prev: Message | None) -> bool:
