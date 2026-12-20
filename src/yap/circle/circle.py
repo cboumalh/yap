@@ -162,7 +162,8 @@ class Circle:
             self._root = member
 
     def get_vibe(self) -> str | None:
-        return self._vibe
+        with self._lock:
+            return self._vibe
 
     def set_vibe(self, vibe: str | None) -> None:
         with self._lock:
@@ -333,15 +334,13 @@ class Circle:
         return self._members[0] if self._members else None
 
     def _scene(self, speaker: Person, topic: str, recent: deque[Message]) -> Scene:
-        with self._lock:
-            vibe = self._vibe
         # One snapshot for both the hooks and the prompt, so they see the same members.
         prompting = self._event(PromptBuilding, topic, speaker=speaker, recent=tuple(recent))
         self._emit(prompting)
         return Scene(
             speaker=speaker,
             topic=topic,
-            vibe=vibe,
+            vibe=self.get_vibe(),
             members=prompting.members,
             recent=prompting.recent,
             sections=tuple(prompting.sections),
