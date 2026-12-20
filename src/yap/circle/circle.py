@@ -46,7 +46,7 @@ class Circle:
         vibe: str | None = None,
         root: Person | None = None,
         context_turns: int = 10,
-        max_lulls: int = 2,
+        max_lulls: int | None = None,
         turns: TurnPolicy | None = None,
         prompts: Prompts | None = None,
         hooks: list[HookProvider | Callable[[Any], None]] | None = None,
@@ -65,6 +65,7 @@ class Circle:
         self._context_turns = max(context_turns, len(members))
         self._by_name: dict[str, Person] = {p.name: p for p in members}
         # Silences in a row (nobody picks up the last line) before the talk dies.
+        # None means it never dies of silence.
         self._max_lulls = max_lulls
         self._lock = threading.Lock()
         self._pending: list[tuple[Person, Transition]] = []
@@ -248,7 +249,7 @@ class Circle:
                 if speaker is None:
                     # Nobody picked it up: silence. Enough of those and it's over.
                     lulls += 1
-                    if lulls > self._max_lulls:
+                    if self._max_lulls is not None and lulls > self._max_lulls:
                         reason = "lull"
                         break
                     yield Silence()
