@@ -29,6 +29,8 @@ class Memories:
         self._reflect(event, event.person)
 
     def _on_end(self, event: ConversationEnded) -> None:
+        if event.reason in ("closed", "error"):
+            return
         if len(event.members) == 1:
             self._reflect(event, event.members[0])
             return

@@ -207,10 +207,25 @@ class Circle:
     def _turns(
         self, prompt: str, opener: Person, max_turns: int
     ) -> Generator[ConversationEvent, None, EndReason]:
-        # One speaker per turn; each hears everything said before them.
         recent: deque[Message] = deque()
-        last = Message(speaker=None, content=prompt, recipients=[opener.name])
         self._emit(self._event(ConversationStarted, prompt, recent))
+        ended: EndReason = "error"
+        try:
+            ended = yield from self._talk(prompt, opener, max_turns, recent)
+        except GeneratorExit:
+            ended = "closed"
+            raise
+        finally:
+            # Every start gets an end, however the conversation stops.
+            self._emit(self._event(ConversationEnded, prompt, recent, reason=ended))
+        yield Ended(reason=ended)
+        return ended
+
+    def _talk(
+        self, prompt: str, opener: Person, max_turns: int, recent: deque[Message]
+    ) -> Generator[ConversationEvent, None, EndReason]:
+        # One speaker per turn; each hears everything said before them.
+        last = Message(speaker=None, content=prompt, recipients=[opener.name])
         turn = 0
         lulls = 0
 
@@ -283,8 +298,6 @@ class Circle:
                     self._drop(speaker)
                 self._emit(self._event(MemberLeft, prompt, recent, person=speaker))
                 yield Left(character=speaker.name, character_id=speaker.id)
-        self._emit(self._event(ConversationEnded, prompt, recent, reason=reason))
-        yield Ended(reason=reason)
         return reason
 
     def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
