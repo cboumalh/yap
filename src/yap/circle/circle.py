@@ -8,7 +8,6 @@ from typing import Any, Literal, TypeVar
 
 from yap.circle.dialogue import BROADCAST, Message, Reply, render_transcript
 from yap.circle.events import (
-    CharacterAction,
     ConversationEvent,
     Ended,
     EndReason,
@@ -275,11 +274,7 @@ class Circle:
             self._emit(self._event(MemberSpoke, prompt, recent, speaker=speaker, message=last))
             if transition and transition[1] == "join":
                 self._emit(self._event(MemberJoined, prompt, recent, person=speaker))
-            yield Spoke(
-                character_id=speaker.id,
-                message=last,
-                action=self._action(speaker, reply, arriving_or_leaving=bool(transition)),
-            )
+            yield Spoke(character_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
@@ -290,14 +285,6 @@ class Circle:
         self._emit(self._event(ConversationEnded, prompt, recent, reason=reason))
         yield Ended(reason=reason)
         return reason
-
-    def _action(
-        self, speaker: Person, reply: Reply, *, arriving_or_leaving: bool
-    ) -> CharacterAction | None:
-        gesture = reply.gesture or ("wave" if arriving_or_leaving else None)
-        if gesture is None:
-            return None
-        return CharacterAction(character=speaker.name, character_id=speaker.id, action=gesture)
 
     def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
         with self._lock:

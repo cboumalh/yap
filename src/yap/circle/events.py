@@ -9,12 +9,6 @@ from yap.circle.dialogue import Gesture, Message
 EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"]
 
 
-class CharacterAction(BaseModel):
-    character: str
-    character_id: str
-    action: Gesture
-
-
 class Thinking(BaseModel):
     type: Literal["thinking"] = "thinking"
     character: str
@@ -25,7 +19,7 @@ class Spoke(BaseModel):
     type: Literal["spoke"] = "spoke"
     character_id: str
     message: Message
-    action: CharacterAction | None = None
+    gesture: Gesture | None = None
 
 
 class Joined(BaseModel):

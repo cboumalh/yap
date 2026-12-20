@@ -1,6 +1,5 @@
 from yap.circle import (
     BROADCAST,
-    CharacterAction,
     Circle,
     ConversationEvent,
     Ended,
@@ -18,7 +17,6 @@ from yap.person import ListMemoryStore, Memory, MemoryStore, Person, Personality
 __all__ = [
     "BROADCAST",
     "build_model",
-    "CharacterAction",
     "Circle",
     "ConversationEvent",
     "Ended",

@@ -142,8 +142,8 @@ def _show(event: Spoke, *, cut_in: bool) -> None:
     msg = event.message
     tag = "  (jumps in)" if cut_in else ""
     gesture = ""
-    if action := event.action:
-        gesture = f"  *{action.action}*"
+    if event.gesture:
+        gesture = f"  *{event.gesture}*"
     print(f"[{msg.speaker} → {', '.join(msg.recipients)}]{tag}{gesture}\n{msg.content}\n")
 
 
