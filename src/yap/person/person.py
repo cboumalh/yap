@@ -43,23 +43,25 @@ class Person:
         self.personality = personality or Personality()
         self.relationships: dict[str, Relationship] = dict(relationships or {})
         self.memories: list[Memory] = list(memories or [])
-        self.agent = Agent(
-            model=build_model(brain),
-            system_prompt=persona,
-            tools=skills or [],
-            callback_handler=None,
-        )
+        self._model = build_model(brain)
+        self._persona = persona
+        self._skills = list(skills or [])
+        self.agent = self._build_agent()
 
     def chat(self, message: str) -> Any:
         return self.agent(message)
 
     def utter(self, instruction: str, schema: type[T]) -> T:
-        saved = self.agent.messages
-        self.agent.messages = []
-        try:
-            return self.agent.structured_output(schema, instruction)
-        finally:
-            self.agent.messages = saved
+        agent = self._build_agent()
+        return agent.structured_output(schema, instruction)
+
+    def _build_agent(self) -> Agent:
+        return Agent(
+            model=self._model,
+            system_prompt=self._persona,
+            tools=self._skills,
+            callback_handler=None,
+        )
 
     def interrupt_urge(self) -> float:
         return self.personality.interrupt_chance
