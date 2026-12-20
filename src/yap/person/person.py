@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from strands import Agent
 
 from yap.llm import ModelConfig, build_model
-from yap.person.memory import Memory
+from yap.person.memory import ListMemoryStore, Memory, MemoryStore
 from yap.person.personality import Personality
 from yap.person.relationship import Relationship
 
@@ -37,7 +37,7 @@ class Person:
         brain: ModelConfig | None = None,
         skills: list[Any] | None = None,
         personality: Personality | None = None,
-        memories: list[Memory] | None = None,
+        memory: MemoryStore | None = None,
     ) -> None:
         self.name = name
         # Stable identity: names are for display and can repeat across circles.
@@ -46,7 +46,7 @@ class Person:
         self.personality = personality or Personality()
         # Keyed by the other person's id.
         self.relationships: dict[str, Relationship] = {}
-        self.memories: list[Memory] = list(memories or [])
+        self.memory: MemoryStore = memory if memory is not None else ListMemoryStore()
         self._model = build_model(brain)
         self._persona = persona
         self._skills = list(skills or [])
@@ -101,7 +101,7 @@ class Person:
         return "\n\n".join(lines)
 
     def remember(self, memory: Memory) -> None:
-        self.memories.append(memory)
+        self.memory.add(memory)
 
     def reflect(
         self,
@@ -127,7 +127,7 @@ class Person:
 
     def memory_notes(self, limit: int = 3) -> str:
         # Only the latest few, so the prompt stays the same size however long they live.
-        recent = self.memories[-limit:] if limit > 0 else []
+        recent = self.memory.recent(limit)
         if not recent:
             return ""
         return "What you remember from earlier:\n" + "\n".join(
