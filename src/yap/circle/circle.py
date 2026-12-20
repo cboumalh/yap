@@ -72,6 +72,7 @@ class Circle:
         self._stop = threading.Event()
         self._running = False
         self._end_reason: EndReason | None = None
+        self._topic: str | None = None
         self._turn_policy = turns if turns is not None else NaturalTurns()
         self._prompts = prompts if prompts is not None else DefaultPrompts()
         self._hooks = HookRegistry()
@@ -93,6 +94,11 @@ class Circle:
     def is_running(self) -> bool:
         with self._lock:
             return self._running
+
+    def get_topic(self) -> str | None:
+        # What the running (or last) conversation is about; None before the first one.
+        with self._lock:
+            return self._topic
 
     def get_end_reason(self) -> EndReason | None:
         # Why the last conversation ended; None before the first one ends.
@@ -194,18 +200,19 @@ class Circle:
             opener = self._effective_root()
             self._running = True
             self._end_reason = None
+            self._topic = prompt
         recent: deque[Message] = deque()
         reason: EndReason = "error"
         try:
-            self._emit(self._event(ConversationStarted, prompt))
-            reason = yield from self._talk(prompt, opener, max_turns, recent)
+            self._emit(self._event(ConversationStarted))
+            reason = yield from self._talk(opener, max_turns, recent)
         except GeneratorExit:
             # The caller stopped iterating (break, close, garbage collected).
             reason = "closed"
             raise
         finally:
             # Every start gets an end, however the conversation stops.
-            self._emit(self._event(ConversationEnded, prompt, reason=reason, recent=tuple(recent)))
+            self._emit(self._event(ConversationEnded, reason=reason, recent=tuple(recent)))
             with self._lock:
                 self._running = False
                 self._end_reason = reason
@@ -213,10 +220,10 @@ class Circle:
         yield Ended(reason=reason)
 
     def _talk(
-        self, prompt: str, opener: Person, max_turns: int, recent: deque[Message]
+        self, opener: Person, max_turns: int, recent: deque[Message]
     ) -> Generator[ConversationEvent, None, EndReason]:
         # One speaker per turn; each hears everything said before them.
-        last = Message(speaker=None, content=prompt, recipients=[opener.name])
+        last = Message(speaker=None, content=self.get_topic(), recipients=[opener.name])
         turn = 0
         lulls = 0
 
@@ -259,7 +266,7 @@ class Circle:
             yield Thinking(person=speaker.name, person_id=speaker.id)
             reply = None
             if not self._stop.is_set():
-                scene = self._scene(speaker, prompt, recent)
+                scene = self._scene(speaker, recent)
                 instruction = (
                     self._prompts.transition(scene, transition[1]) if transition
                     else self._prompts.turn(scene, last, lull=lulls > 0)
@@ -279,33 +286,33 @@ class Circle:
                 recipients=reply.recipients,
             )
             recent.append(last)
-            self._forget_overflow(prompt, recent)
+            self._forget_overflow(recent)
             self._emit(self._event(
-                MemberSpoke, prompt, speaker=speaker, message=last, recent=tuple(recent)
+                MemberSpoke, speaker=speaker, message=last, recent=tuple(recent)
             ))
             if transition and transition[1] == "join":
-                self._emit(self._event(MemberJoined, prompt, person=speaker, recent=tuple(recent)))
+                self._emit(self._event(MemberJoined, person=speaker, recent=tuple(recent)))
             yield Spoke(person_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
-                self._emit(self._event(MemberLeft, prompt, person=speaker, recent=tuple(recent)))
+                self._emit(self._event(MemberLeft, person=speaker, recent=tuple(recent)))
                 yield Left(person=speaker.name, person_id=speaker.id)
         return reason
 
-    def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:
+    def _forget_overflow(self, recent: deque[Message]) -> None:
         with self._lock:
             window = self._context_turns
         forgotten = [recent.popleft() for _ in range(len(recent) - window)]
         if forgotten:
-            self._emit(self._event(LinesForgotten, topic, lines=tuple(forgotten)))
+            self._emit(self._event(LinesForgotten, lines=tuple(forgotten)))
 
-    def _event(self, kind: type[E], topic: str, **fields: Any) -> E:
+    def _event(self, kind: type[E], **fields: Any) -> E:
         # Every event carries the same snapshot, plus its own fields.
         members = tuple(self.get_members())
-        return kind(circle=self, topic=topic, members=members, **fields)
+        return kind(circle=self, topic=self.get_topic(), members=members, **fields)
 
     def _emit(self, event: CircleEvent) -> None:
         self._hooks.emit(event)
@@ -333,13 +340,13 @@ class Circle:
             return self._root
         return self._members[0] if self._members else None
 
-    def _scene(self, speaker: Person, topic: str, recent: deque[Message]) -> Scene:
+    def _scene(self, speaker: Person, recent: deque[Message]) -> Scene:
         # One snapshot for both the hooks and the prompt, so they see the same members.
-        prompting = self._event(PromptBuilding, topic, speaker=speaker, recent=tuple(recent))
+        prompting = self._event(PromptBuilding, speaker=speaker, recent=tuple(recent))
         self._emit(prompting)
         return Scene(
             speaker=speaker,
-            topic=topic,
+            topic=prompting.topic,
             vibe=self.get_vibe(),
             members=prompting.members,
             recent=prompting.recent,
