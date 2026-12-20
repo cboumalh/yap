@@ -11,27 +11,27 @@ EndReason = Literal["max_turns", "stopped", "lull", "too_few", "closed", "error"
 
 class Thinking(BaseModel):
     type: Literal["thinking"] = "thinking"
-    character: str
-    character_id: str
+    person: str
+    person_id: str
 
 
 class Spoke(BaseModel):
     type: Literal["spoke"] = "spoke"
-    character_id: str
+    person_id: str
     message: Message
     gesture: Gesture | None = None
 
 
 class Joined(BaseModel):
     type: Literal["joined"] = "joined"
-    character: str
-    character_id: str
+    person: str
+    person_id: str
 
 
 class Left(BaseModel):
     type: Literal["left"] = "left"
-    character: str
-    character_id: str
+    person: str
+    person_id: str
 
 
 class Silence(BaseModel):

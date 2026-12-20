@@ -240,7 +240,7 @@ class Circle:
             if transition:
                 speaker, kind = transition
                 if kind == "join":
-                    yield Joined(character=speaker.name, character_id=speaker.id)
+                    yield Joined(person=speaker.name, person_id=speaker.id)
             else:
                 speaker = self._turn_policy.next_speaker(
                     self.get_members(), last, lull=lulls > 0
@@ -254,7 +254,7 @@ class Circle:
                     yield Silence()
                     continue
 
-            yield Thinking(character=speaker.name, character_id=speaker.id)
+            yield Thinking(person=speaker.name, person_id=speaker.id)
             reply = None
             if not self._stop.is_set():
                 scene = self._scene(speaker, prompt, recent)
@@ -283,14 +283,14 @@ class Circle:
             ))
             if transition and transition[1] == "join":
                 self._emit(self._event(MemberJoined, prompt, person=speaker, recent=tuple(recent)))
-            yield Spoke(character_id=speaker.id, message=last, gesture=reply.gesture)
+            yield Spoke(person_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
             if transition and transition[1] == "leave":
                 with self._lock:
                     self._drop(speaker)
                 self._emit(self._event(MemberLeft, prompt, person=speaker, recent=tuple(recent)))
-                yield Left(character=speaker.name, character_id=speaker.id)
+                yield Left(person=speaker.name, person_id=speaker.id)
         return reason
 
     def _forget_overflow(self, topic: str, recent: deque[Message]) -> None:

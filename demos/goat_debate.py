@@ -129,9 +129,9 @@ def main() -> None:
                     happen()
                     prev = None  # next up is an intro or goodbye, not a cut-in
             case Joined():
-                print(f"   + {event.character} joined\n")
+                print(f"   + {event.person} joined\n")
             case Left():
-                print(f"   - {event.character} left\n")
+                print(f"   - {event.person} left\n")
             case Silence():
                 print("   ...\n")
             case Ended():
