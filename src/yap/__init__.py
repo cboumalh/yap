@@ -17,7 +17,17 @@ from yap.circle import (
 )
 from yap.hooks import HookProvider, Memories, Relationships, Scribe
 from yap.llm import ModelConfig, Provider, build_model
-from yap.person import ListMemoryStore, Memory, MemoryStore, Person, Personality, Relationship
+from yap.person import (
+    ListMemoryStore,
+    Memory,
+    MemoryStore,
+    Person,
+    PersonFile,
+    Personality,
+    Relationship,
+    load_people,
+    load_person,
+)
 
 __all__ = [
     "BROADCAST",
@@ -36,6 +46,7 @@ __all__ = [
     "ModelConfig",
     "NaturalTurns",
     "Person",
+    "PersonFile",
     "Personality",
     "Prompts",
     "Provider",
@@ -48,4 +59,6 @@ __all__ = [
     "Thinking",
     "TurnPolicy",
     "build_model",
+    "load_people",
+    "load_person",
 ]
