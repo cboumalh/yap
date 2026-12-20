@@ -23,8 +23,8 @@ from yap import (  # noqa: E402
 
 
 def main() -> None:
-    people = load_people(Path(__file__).parent / "people")
-    kate, henry, micah, jamie = (people[i] for i in ("kate", "henry", "micah", "jamie"))
+    folder = Path(__file__).parent / "people"
+    kate, henry, micah, jamie = load_people(folder, ["kate", "henry", "micah", "jamie"]).values()
 
     scribe = Scribe()
     circle = Circle(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
 import yaml
@@ -29,15 +30,43 @@ class PersonFile(BaseModel):
 
 
 def load_person(path: str | Path) -> Person:
-    path = Path(path)
+    return _build(_read(Path(path)))
+
+
+def load_people(folder: str | Path, only: Iterable[str] | None = None) -> dict[str, Person]:
+    specs: dict[str, PersonFile] = {}
+    files = sorted([*Path(folder).glob("*.yaml"), *Path(folder).glob("*.yml")])
+    for path in files:
+        spec = _read(path)
+        if spec.id in specs:
+            raise ValueError(f"{path}: id {spec.id!r} is already taken")
+        specs[spec.id] = spec
+    if only is None:
+        return {id: _build(spec) for id, spec in specs.items()}
+
+    by_name = {spec.name: spec for spec in specs.values()}
+    people: dict[str, Person] = {}
+    for key in only:
+        spec = specs.get(key) or by_name.get(key)
+        if spec is None:
+            raise KeyError(f"no one in {folder} with id or name {key!r}")
+        people.setdefault(spec.id, _build(spec))
+    return people
+
+
+def _read(path: Path) -> PersonFile:
     try:
         spec = PersonFile.model_validate(yaml.safe_load(path.read_text()) or {})
     except ValidationError as e:
         raise ValueError(f"{path}: {e}") from e
+    # The file name is the id unless the file says otherwise.
+    return spec.model_copy(update={"id": spec.id or path.stem})
+
+
+def _build(spec: PersonFile) -> Person:
     person = Person(
         spec.name,
-        # The file name is the id unless the file says otherwise.
-        id=spec.id or path.stem,
+        id=spec.id,
         persona=spec.persona,
         public_description=spec.public_description,
         brain=spec.brain,
@@ -46,14 +75,3 @@ def load_person(path: str | Path) -> Person:
     )
     person.relationships.update(spec.knows)
     return person
-
-
-def load_people(folder: str | Path) -> dict[str, Person]:
-    people: dict[str, Person] = {}
-    files = sorted([*Path(folder).glob("*.yaml"), *Path(folder).glob("*.yml")])
-    for path in files:
-        person = load_person(path)
-        if person.id in people:
-            raise ValueError(f"{path}: id {person.id!r} is already taken")
-        people[person.id] = person
-    return people
