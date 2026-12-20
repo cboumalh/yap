@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 BROADCAST = "*"
+
+Transition = Literal["join", "leave"]
 
 
 class Message(BaseModel):

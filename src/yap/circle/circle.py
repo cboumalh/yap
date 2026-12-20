@@ -3,9 +3,9 @@ from __future__ import annotations
 import threading
 from collections import deque
 from collections.abc import Callable, Generator, Iterator
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 
-from yap.circle.dialogue import BROADCAST, Message, Reply, render_transcript
+from yap.circle.dialogue import Message, Reply, Transition
 from yap.circle.events import (
     ConversationEvent,
     Ended,
@@ -16,6 +16,7 @@ from yap.circle.events import (
     Spoke,
     Thinking,
 )
+from yap.circle.prompts import DefaultPrompts, Prompts, Scene
 from yap.circle.turns import NaturalTurns, TurnPolicy
 from yap.hooks.events import (
     CircleEvent,
@@ -32,8 +33,6 @@ from yap.person import Person
 
 E = TypeVar("E", bound=CircleEvent)
 
-Transition = Literal["join", "leave"]
-
 
 def _name_of(person: Person | str) -> str:
     return person if isinstance(person, str) else person.name
@@ -49,6 +48,7 @@ class Circle:
         context_turns: int = 10,
         max_lulls: int = 2,
         turns: TurnPolicy | None = None,
+        prompts: Prompts | None = None,
         hooks: list[HookProvider | Callable[[Any], None]] | None = None,
     ) -> None:
         members = list(members or [])
@@ -72,6 +72,7 @@ class Circle:
         self._running = False
         self._end_reason: EndReason | None = None
         self._turn_policy = turns if turns is not None else NaturalTurns()
+        self._prompts = prompts if prompts is not None else DefaultPrompts()
         self._hooks = HookRegistry()
         for hook in hooks or []:
             self.add_hook(hook)
@@ -256,10 +257,12 @@ class Circle:
             yield Thinking(character=speaker.name, character_id=speaker.id)
             reply = None
             if not self._stop.is_set():
-                if transition:
-                    reply = self._prompt_transition(speaker, transition[1], prompt, recent)
-                else:
-                    reply = self._prompt_speaker(speaker, last, prompt, recent, lull=lulls > 0)
+                scene = self._scene(speaker, prompt, recent)
+                instruction = (
+                    self._prompts.transition(scene, transition[1]) if transition
+                    else self._prompts.turn(scene, last, lull=lulls > 0)
+                )
+                reply = speaker.utter(instruction, Reply)
 
             if reply is None or self._stop.is_set():
                 # Stopped while this reply was in flight: drop it.
@@ -328,91 +331,17 @@ class Circle:
             return self._root
         return self._members[0] if self._members else None
 
-    def _prompt_speaker(
-        self,
-        speaker: Person,
-        msg: Message,
-        topic: str,
-        recent: deque[Message],
-        *,
-        lull: bool = False,
-    ) -> Reply:
-        header = self._build_header(speaker, topic, recent)
-        if lull:
-            instruction = (
-                f"{header}\n\n"
-                f"{render_transcript(recent)}\n\n"
-                f"Nobody picked up on that last line; there's a pause in the conversation. "
-                f"Break the silence: pick the thread back up or move things along."
-            )
-        elif msg.speaker is None:
-            instruction = (
-                f"{header}\n\n"
-                f"You are opening a conversation on this topic:\n\n"
-                f"{msg.content}\n\n"
-                f"Speak to everyone."
-            )
-        else:
-            if BROADCAST in msg.recipients:
-                addressed = "The message you are responding to was addressed to everyone."
-            elif speaker.name in msg.recipients:
-                addressed = "The message you are responding to was addressed to you specifically."
-            else:
-                addressed = (
-                    f"You are overhearing a message addressed to "
-                    f"{', '.join(msg.recipients)}."
-                )
-            instruction = (
-                f"{header}\n\n"
-                f"{render_transcript(recent)}\n\n"
-                f"{addressed}\n\n"
-                f"It is your turn. Respond in character."
-            )
-
-        # Last, so it's the freshest instruction and wins over a general vibe.
-        if notes := speaker.personality_notes():
-            instruction += f"\n\n{notes}"
-        return speaker.utter(instruction, Reply)
-
-    def _prompt_transition(
-        self, speaker: Person, kind: Transition, topic: str, recent: deque[Message]
-    ) -> Reply:
-        header = self._build_header(speaker, topic, recent)
-        transcript = (
-            render_transcript(recent) if recent else "(Nobody has said anything yet.)"
-        )
-        if kind == "join":
-            cue = (
-                "You just walked up and joined this group. Introduce yourself quickly "
-                "and jump into what they're talking about."
-            )
-        else:
-            cue = (
-                "You have to head out now. Say a quick goodbye in character. "
-                "Don't start anything new."
-            )
-        instruction = f"{header}\n\n{transcript}\n\n{cue}"
-        # Length comes from the personality, same as a regular turn.
-        if notes := speaker.personality_notes():
-            instruction += f"\n\n{notes}"
-        return speaker.utter(instruction, Reply)
-
-    def _build_header(self, speaker: Person, topic: str, recent: deque[Message]) -> str:
-        # Read a snapshot: members may change while a prompt is being built.
+    def _scene(self, speaker: Person, topic: str, recent: deque[Message]) -> Scene:
         with self._lock:
             vibe = self._vibe
+        # One snapshot for both the hooks and the prompt, so they see the same members.
         prompting = self._event(PromptBuilding, topic, speaker=speaker, recent=tuple(recent))
-        members = prompting.members
-        parts = []
-        if vibe:
-            parts.append(vibe)
-        lines = ["Members present:"]
-        for p in members:
-            desc = f" — {p.public_description}" if p.public_description else ""
-            you = " (you)" if p is speaker else ""
-            lines.append(f"- {p.name}{you}{desc}")
-        parts.append("\n".join(lines))
-        # Same snapshot as the list above, so hooks see who's listed.
         self._emit(prompting)
-        parts.extend(prompting.sections)
-        return "\n\n".join(parts)
+        return Scene(
+            speaker=speaker,
+            topic=topic,
+            vibe=vibe,
+            members=prompting.members,
+            recent=prompting.recent,
+            sections=tuple(prompting.sections),
+        )
