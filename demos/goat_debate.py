@@ -27,20 +27,6 @@ def main() -> None:
         ),
         # Never lets a Messi slight go unanswered.
         personality=Personality(responsiveness=1.0),
-        relationships={
-            "Ahmed": Relationship(
-                familiarity="friend", affinity=-0.3,
-                notes=["pulls up stats like it's a court case"],
-            ),
-            "Omar": Relationship(
-                familiarity="friend", affinity=0.5,
-                notes=["nostalgic about everything before 2000"],
-            ),
-            "Karim": Relationship(
-                familiarity="friend", affinity=0.4,
-                notes=["your younger cousin", "thinks football started in 2018"],
-            ),
-        },
     )
     ahmed = Person(
         name="Ahmed",
@@ -51,16 +37,6 @@ def main() -> None:
         ),
         # Can't resist cutting in with a number; short and punchy.
         personality=Personality(interrupt_chance=0.4, verbosity=0.3),
-        relationships={
-            "Walid": Relationship(
-                familiarity="friend", affinity=-0.2,
-                notes=["thinks watching a game counts as analysis"],
-            ),
-            "Omar": Relationship(
-                familiarity="friend", affinity=0.5,
-                notes=["nostalgic about everything before 2000"],
-            ),
-        },
     )
     omar = Person(
         name="Omar",
@@ -72,14 +48,6 @@ def main() -> None:
         ),
         # Rambles about the old days, but sometimes too tired to bite.
         personality=Personality(verbosity=0.85, responsiveness=0.7),
-        relationships={
-            "Walid": Relationship(
-                familiarity="friend", affinity=0.6, notes=["still a kid about football"],
-            ),
-            "Ahmed": Relationship(
-                familiarity="friend", affinity=0.5, notes=["a spreadsheet with legs"],
-            ),
-        },
     )
     karim = Person(
         name="Karim",
@@ -89,13 +57,39 @@ def main() -> None:
             "in a few years. Messi and Ronaldo are old news and you love saying so."
         ),
         personality=Personality(interrupt_chance=0.2),
-        relationships={
-            "Walid": Relationship(
-                familiarity="friend", affinity=0.4,
-                notes=["your older cousin", "lives in 2015"],
-            ),
-        },
     )
+
+    # Relationships point at people, so they're set once everyone exists.
+    walid.know(ahmed, Relationship(
+        familiarity="friend", affinity=-0.3,
+        notes=["pulls up stats like it's a court case"],
+    ))
+    walid.know(omar, Relationship(
+        familiarity="friend", affinity=0.5,
+        notes=["nostalgic about everything before 2000"],
+    ))
+    walid.know(karim, Relationship(
+        familiarity="friend", affinity=0.4,
+        notes=["your younger cousin", "thinks football started in 2018"],
+    ))
+    ahmed.know(walid, Relationship(
+        familiarity="friend", affinity=-0.2,
+        notes=["thinks watching a game counts as analysis"],
+    ))
+    ahmed.know(omar, Relationship(
+        familiarity="friend", affinity=0.5,
+        notes=["nostalgic about everything before 2000"],
+    ))
+    omar.know(walid, Relationship(
+        familiarity="friend", affinity=0.6, notes=["still a kid about football"],
+    ))
+    omar.know(ahmed, Relationship(
+        familiarity="friend", affinity=0.5, notes=["a spreadsheet with legs"],
+    ))
+    karim.know(walid, Relationship(
+        familiarity="friend", affinity=0.4,
+        notes=["your older cousin", "lives in 2015"],
+    ))
 
     scribe = Scribe()
     circle = Circle(

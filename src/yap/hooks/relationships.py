@@ -12,9 +12,9 @@ class Relationships:
     def _record_meeting(self, event: MemberSpoke) -> None:
         # Everyone here heard the speaker, and the speaker saw everyone here.
         for p in event.members:
-            p.meet(event.speaker.name)
-            event.speaker.meet(p.name)
+            p.meet(event.speaker)
+            event.speaker.meet(p)
 
     def _add_notes(self, event: PromptBuilding) -> None:
-        if notes := event.speaker.relationship_notes([p.name for p in event.members]):
+        if notes := event.speaker.relationship_notes(list(event.members)):
             event.sections.append(notes)

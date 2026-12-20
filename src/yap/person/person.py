@@ -6,6 +6,7 @@ domain needs on top of raw agent behavior.
 from __future__ import annotations
 
 from typing import Any, TypeVar
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 from strands import Agent
@@ -30,18 +31,21 @@ class Person:
         self,
         name: str,
         *,
+        id: str | None = None,
         persona: str | None = None,
         public_description: str | None = None,
         brain: ModelConfig | None = None,
         skills: list[Any] | None = None,
         personality: Personality | None = None,
-        relationships: dict[str, Relationship] | None = None,
         memories: list[Memory] | None = None,
     ) -> None:
         self.name = name
+        # Stable identity: names are for display and can repeat across circles.
+        self.id = id or uuid4().hex
         self.public_description = public_description
         self.personality = personality or Personality()
-        self.relationships: dict[str, Relationship] = dict(relationships or {})
+        # Keyed by the other person's id.
+        self.relationships: dict[str, Relationship] = {}
         self.memories: list[Memory] = list(memories or [])
         self._model = build_model(brain)
         self._persona = persona
@@ -72,16 +76,23 @@ class Person:
     def personality_notes(self) -> str:
         return self.personality.notes()
 
-    def relationship_notes(self, present: list[str]) -> str:
+    def know(self, other: Person, relationship: Relationship) -> None:
+        if other.id != self.id:
+            self.relationships[other.id] = relationship
+
+    def relationship_with(self, other: Person) -> Relationship | None:
+        return self.relationships.get(other.id)
+
+    def relationship_notes(self, present: list[Person]) -> str:
         known, strangers = [], []
-        for name in present:
-            if name == self.name:
+        for other in present:
+            if other.id == self.id:
                 continue
-            rel = self.relationships.get(name)
+            rel = self.relationship_with(other)
             if rel is None:
-                strangers.append(name)
+                strangers.append(other.name)
             else:
-                known.append(f"- {name}: {rel.describe()}")
+                known.append(f"- {other.name}: {rel.describe()}")
         lines = []
         if known:
             lines.append("How you know the people here:\n" + "\n".join(known))
@@ -123,12 +134,12 @@ class Person:
             f"- {m.describe()}" for m in recent
         )
 
-    def meet(self, name: str) -> None:
-        if name != self.name and name not in self.relationships:
-            self.relationships[name] = Relationship(familiarity="met")
+    def meet(self, other: Person) -> None:
+        if other.id != self.id and other.id not in self.relationships:
+            self.relationships[other.id] = Relationship(familiarity="met")
 
     def __call__(self, message: str) -> Any:
         return self.chat(message)
 
     def __repr__(self) -> str:
-        return f"Person(name={self.name!r})"
+        return f"Person(name={self.name!r}, id={self.id!r})"
