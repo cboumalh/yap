@@ -71,7 +71,6 @@ class Circle:
         self._stop = threading.Event()
         self._running = False
         self._end_reason: EndReason | None = None
-        # Decides who jumps in uninvited; seed it for reproducible runs.
         self._rng = random.Random(seed)
         self._hooks = HookRegistry()
         for hook in hooks or []:
