@@ -6,9 +6,11 @@ from yap.circle import (
     Joined,
     Left,
     Message,
+    NaturalTurns,
     Silence,
     Spoke,
     Thinking,
+    TurnPolicy,
 )
 from yap.hooks import HookProvider, Memories, Relationships, Scribe
 from yap.llm import ModelConfig, Provider, build_model
@@ -16,7 +18,6 @@ from yap.person import ListMemoryStore, Memory, MemoryStore, Person, Personality
 
 __all__ = [
     "BROADCAST",
-    "build_model",
     "Circle",
     "ConversationEvent",
     "Ended",
@@ -29,6 +30,7 @@ __all__ = [
     "MemoryStore",
     "Message",
     "ModelConfig",
+    "NaturalTurns",
     "Person",
     "Personality",
     "Provider",
@@ -38,4 +40,6 @@ __all__ = [
     "Silence",
     "Spoke",
     "Thinking",
+    "TurnPolicy",
+    "build_model",
 ]

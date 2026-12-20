@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import random
 import threading
 from collections import deque
 from collections.abc import Callable, Generator, Iterator
@@ -17,6 +16,7 @@ from yap.circle.events import (
     Spoke,
     Thinking,
 )
+from yap.circle.turns import NaturalTurns, TurnPolicy
 from yap.hooks.events import (
     CircleEvent,
     ConversationEnded,
@@ -48,7 +48,7 @@ class Circle:
         root: Person | None = None,
         context_turns: int = 10,
         max_lulls: int = 2,
-        seed: int | None = None,
+        turns: TurnPolicy | None = None,
         hooks: list[HookProvider | Callable[[Any], None]] | None = None,
     ) -> None:
         members = list(members or [])
@@ -71,7 +71,7 @@ class Circle:
         self._stop = threading.Event()
         self._running = False
         self._end_reason: EndReason | None = None
-        self._rng = random.Random(seed)
+        self._turn_policy = turns if turns is not None else NaturalTurns()
         self._hooks = HookRegistry()
         for hook in hooks or []:
             self.add_hook(hook)
@@ -238,7 +238,9 @@ class Circle:
                 if kind == "join":
                     yield Joined(character=speaker.name, character_id=speaker.id)
             else:
-                speaker = self._next_speaker(last, lull=lulls > 0)
+                speaker = self._turn_policy.next_speaker(
+                    self.get_members(), last, lull=lulls > 0
+                )
                 if speaker is None:
                     # Nobody picked it up: silence. Enough of those and it's over.
                     lulls += 1
@@ -294,8 +296,7 @@ class Circle:
 
     def _event(self, kind: type[E], topic: str, recent: deque[Message], **fields: Any) -> E:
         # Every event carries the same snapshot, plus its own fields.
-        with self._lock:
-            members = tuple(self._members)
+        members = tuple(self.get_members())
         return kind(circle=self, topic=topic, members=members, recent=tuple(recent), **fields)
 
     def _emit(self, event: CircleEvent) -> None:
@@ -305,37 +306,6 @@ class Circle:
         # A join/leave that never got its turn stays pending, ahead of newer ones.
         with self._lock:
             self._pending.insert(0, unspoken)
-
-    def _next_speaker(self, msg: Message, *, lull: bool = False) -> Person | None:
-        with self._lock:
-            members = list(self._members)
-        if lull:
-            # Anyone may break the silence, including whoever spoke last.
-            return self._pick_responsive(members)
-        others = [p for p in members if p.name != msg.speaker]
-        if not others:
-            return None
-        if msg.speaker is None:
-            # The opening prompt: the opener always opens, nobody jumps in.
-            addressed = [p for p in others if p.name in msg.recipients]
-            return addressed[0] if addressed else self._rng.choice(others)
-        if BROADCAST in msg.recipients:
-            return self._pick_responsive(others)
-        addressed = [p for p in others if p.name in msg.recipients]
-        interrupters = [
-            p for p in others
-            if p not in addressed and self._rng.random() < p.interrupt_urge()
-        ]
-        if interrupters:
-            return self._rng.choice(interrupters)
-        if addressed:
-            return self._pick_responsive(addressed)
-        # Nobody addressed is here anymore: someone fills the silence.
-        return self._rng.choice(others)
-
-    def _pick_responsive(self, candidates: list[Person]) -> Person | None:
-        willing = [p for p in candidates if self._rng.random() < p.respond_urge()]
-        return self._rng.choice(willing) if willing else None
 
     def _drop(self, person: Person) -> None:
         # Caller holds self._lock.
