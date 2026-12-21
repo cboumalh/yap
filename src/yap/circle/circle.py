@@ -34,8 +34,8 @@ from yap.person import Person
 E = TypeVar("E", bound=CircleEvent)
 
 
-def _name_of(person: Person | str) -> str:
-    return person if isinstance(person, str) else person.name
+def _name_of(who: Person | str) -> str:
+    return who if isinstance(who, str) else who.name
 
 
 class Circle:
@@ -57,13 +57,15 @@ class Circle:
         names = [p.name for p in members]
         if len(set(names)) != len(names):
             raise ValueError("members must have unique names")
+        ids = [p.id for p in members]
+        if len(set(ids)) != len(ids):
+            raise ValueError("members must have unique ids")
 
         self._members = members
         self._vibe = vibe
         self._root = root
         # Keep every speaker in the transcript window.
         self._context_turns = max(context_turns, len(members))
-        self._by_name: dict[str, Person] = {p.name: p for p in members}
         # Silences in a row (nobody picks up the last line) before the talk dies.
         # None means it never dies of silence.
         self._max_lulls = max_lulls
@@ -107,23 +109,23 @@ class Circle:
 
     def add(self, person: Person) -> None:
         with self._lock:
-            if person.name in self._by_name:
-                raise ValueError(f"{person.name!r} is already in the circle")
+            for p in self._members:
+                if p.name == person.name:
+                    raise ValueError(f"{person.name!r} is already in the circle")
+                if p.id == person.id:
+                    raise ValueError(f"id {person.id!r} is already in the circle")
             # Keep every speaker in the transcript window.
             self._context_turns = max(self._context_turns, len(self._members) + 1)
             self._members.append(person)
-            self._by_name[person.name] = person
             self._pending.append((person, "join"))
 
-    def remove(self, person: Person | str) -> None:
-        name = _name_of(person)
+    def remove(self, who: Person | str) -> None:
         with self._lock:
-            member = self._by_name.get(name)
+            member = self._find(who)
             if member is None:
-                raise KeyError(f"{name!r} is not in the circle")
+                raise KeyError(f"{_name_of(who)!r} is not in the circle")
             if (member, "join") in self._pending:
                 # Never got to speak: leave quietly.
-                self._pending.remove((member, "join"))
                 self._drop(member)
                 return
             if (member, "leave") not in self._pending:
@@ -143,28 +145,26 @@ class Circle:
         with self._lock:
             return list(self._members)
 
-    def get_member(self, name: str) -> Person | None:
+    def get_member(self, who: str) -> Person | None:
         with self._lock:
-            return self._by_name.get(name)
+            return self._find(who)
 
-    def has_member(self, person: Person | str) -> bool:
-        name = _name_of(person)
+    def has_member(self, who: Person | str) -> bool:
         with self._lock:
-            return name in self._by_name
+            return self._find(who) is not None
 
     def get_root(self) -> Person | None:
         with self._lock:
             return self._effective_root()
 
-    def set_root(self, person: Person | str | None) -> None:
+    def set_root(self, who: Person | str | None) -> None:
         with self._lock:
-            if person is None:
+            if who is None:
                 self._root = None
                 return
-            name = _name_of(person)
-            member = self._by_name.get(name)
+            member = self._find(who)
             if member is None:
-                raise KeyError(f"{name!r} is not in the circle")
+                raise KeyError(f"{_name_of(who)!r} is not in the circle")
             self._root = member
 
     def get_vibe(self) -> str | None:
@@ -181,8 +181,8 @@ class Circle:
     def __len__(self) -> int:
         return len(self._members)
 
-    def __contains__(self, person: object) -> bool:
-        return isinstance(person, (str, Person)) and self.has_member(person)
+    def __contains__(self, who: object) -> bool:
+        return isinstance(who, (str, Person)) and self.has_member(who)
 
     # --- private --------------------------------------------------------------
 
@@ -322,10 +322,21 @@ class Circle:
         with self._lock:
             self._pending.insert(0, unspoken)
 
+    def _find(self, who: Person | str) -> Person | None:
+        # Caller holds self._lock. A person, or an id or name (ids win).
+        if not isinstance(who, str):
+            return who if who in self._members else None
+        by_id = next((p for p in self._members if p.id == who), None)
+        return by_id or next((p for p in self._members if p.name == who), None)
+
     def _drop(self, person: Person) -> None:
-        # Caller holds self._lock.
-        if self._by_name.pop(person.name, None) is not None:
+        # Caller holds self._lock. Nothing of theirs stays queued, and a
+        # returning person doesn't quietly get the opener spot back.
+        if person in self._members:
             self._members.remove(person)
+        self._pending = [t for t in self._pending if t[0] is not person]
+        if self._root is person:
+            self._root = None
 
     def _settle_pending(self) -> None:
         # Caller holds self._lock.
