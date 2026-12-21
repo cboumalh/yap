@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from yap.hooks.events import MemberSpoke, PromptBuilding
+from yap.circle.hooks import MemberSpoke, PromptBuilding
 from yap.hooks.registry import HookRegistry
 
 

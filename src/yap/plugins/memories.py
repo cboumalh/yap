@@ -4,12 +4,12 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from yap.hooks.events import ConversationEnded, MemberLeft, PromptBuilding
+from yap.circle.hooks import ConversationEnded, MemberLeft, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.circle.dialogue import render_transcript
 
 if TYPE_CHECKING:
-    from yap.hooks.scribe import Scribe
+    from yap.plugins.scribe import Scribe
     from yap.person import Person
 
 log = logging.getLogger(__name__)

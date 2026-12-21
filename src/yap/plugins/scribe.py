@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from strands import Agent
 
-from yap.hooks.events import ConversationStarted, LinesForgotten, PromptBuilding
+from yap.circle.hooks import ConversationStarted, LinesForgotten, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.llm import ModelConfig, build_model
 from yap.circle.dialogue import Message, render_transcript

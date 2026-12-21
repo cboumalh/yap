@@ -16,6 +16,16 @@ from yap.circle.events import (
     Spoke,
     Thinking,
 )
+from yap.circle.hooks import (
+    CircleEvent,
+    ConversationEnded,
+    ConversationStarted,
+    LinesForgotten,
+    MemberJoined,
+    MemberLeft,
+    MemberSpoke,
+    PromptBuilding,
+)
 from yap.circle.prompts import DefaultPrompts, Prompts, Scene
 from yap.circle.turns import NaturalTurns, TurnPolicy
 from yap.circle.circle import Circle
@@ -23,15 +33,23 @@ from yap.circle.circle import Circle
 __all__ = [
     "BROADCAST",
     "Circle",
+    "CircleEvent",
+    "ConversationEnded",
     "ConversationEvent",
+    "ConversationStarted",
     "DefaultPrompts",
     "EndReason",
     "Ended",
     "Gesture",
     "Joined",
     "Left",
+    "LinesForgotten",
+    "MemberJoined",
+    "MemberLeft",
+    "MemberSpoke",
     "Message",
     "NaturalTurns",
+    "PromptBuilding",
     "Prompts",
     "Reply",
     "Scene",

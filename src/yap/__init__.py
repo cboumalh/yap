@@ -15,7 +15,7 @@ from yap.circle import (
     Thinking,
     TurnPolicy,
 )
-from yap.hooks import HookProvider, Memories, Relationships, Scribe
+from yap.hooks import HookProvider
 from yap.llm import ModelConfig, Provider, build_model
 from yap.person import (
     ListMemoryStore,
@@ -28,6 +28,7 @@ from yap.person import (
     load_people,
     load_person,
 )
+from yap.plugins import Memories, Relationships, Scribe
 
 __all__ = [
     "BROADCAST",

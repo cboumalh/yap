@@ -18,7 +18,7 @@ from yap.circle.events import (
 )
 from yap.circle.prompts import DefaultPrompts, Prompts, Scene
 from yap.circle.turns import NaturalTurns, TurnPolicy
-from yap.hooks.events import (
+from yap.circle.hooks import (
     CircleEvent,
     ConversationEnded,
     ConversationStarted,

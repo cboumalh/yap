@@ -3,11 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from yap.circle.dialogue import Message
+from yap.circle.events import EndReason
+from yap.person import Person
+
 if TYPE_CHECKING:
-    from yap.circle.circle import Circle
-    from yap.circle.events import EndReason
-    from yap.circle.dialogue import Message
-    from yap.person import Person
+    from yap.circle.circle import Circle  # circle.py imports this module
 
 
 @dataclass(frozen=True)
