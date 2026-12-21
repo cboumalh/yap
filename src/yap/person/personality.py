@@ -26,6 +26,12 @@ class Personality(BaseModel):
         le=1.0,
         description="How much they say per turn: 0 is a few words, 1 is a ramble.",
     )
+    stamina: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="How long they last in a conversation: 0 tires quickly, 1 never tires.",
+    )
 
     def notes(self) -> str:
         return " ".join(filter(None, [

@@ -12,6 +12,7 @@ from yap.circle import (
     Scene,
     Silence,
     Spoke,
+    Stamina,
     Thinking,
     TurnPolicy,
 )
@@ -57,6 +58,7 @@ __all__ = [
     "Scribe",
     "Silence",
     "Spoke",
+    "Stamina",
     "Thinking",
     "TurnPolicy",
     "build_model",

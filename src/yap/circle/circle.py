@@ -17,6 +17,7 @@ from yap.circle.events import (
     Thinking,
 )
 from yap.circle.prompts import DefaultPrompts, Prompts, Scene
+from yap.circle.stamina import Stamina
 from yap.circle.turns import NaturalTurns, TurnPolicy
 from yap.circle.hooks import (
     CircleEvent,
@@ -49,6 +50,7 @@ class Circle:
         max_lulls: int | None = None,
         turns: TurnPolicy | None = None,
         prompts: Prompts | None = None,
+        stamina: Stamina | None = None,
         hooks: list[HookProvider | Callable[[Any], None]] | None = None,
     ) -> None:
         members = list(members or [])
@@ -78,6 +80,8 @@ class Circle:
         self._turn_policy = turns if turns is not None else NaturalTurns()
         self._prompts = prompts if prompts is not None else DefaultPrompts()
         self._hooks = HookRegistry()
+        if stamina is not None:
+            self.add_hook(stamina)
         for hook in hooks or []:
             self.add_hook(hook)
 
