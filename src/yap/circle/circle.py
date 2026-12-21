@@ -253,6 +253,7 @@ class Circle:
             if transition:
                 speaker, kind = transition
                 if kind == "join":
+                    self._emit(self._event(MemberJoined, person=speaker, recent=tuple(recent)))
                     yield Joined(person=speaker.name, person_id=speaker.id)
             else:
                 speaker = self._turn_policy.next_speaker(
@@ -294,8 +295,6 @@ class Circle:
             self._emit(self._event(
                 MemberSpoke, speaker=speaker, message=last, recent=tuple(recent)
             ))
-            if transition and transition[1] == "join":
-                self._emit(self._event(MemberJoined, person=speaker, recent=tuple(recent)))
             yield Spoke(person_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
