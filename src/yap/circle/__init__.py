@@ -27,9 +27,12 @@ from yap.circle.hooks import (
     PromptBuilding,
 )
 from yap.circle.prompts import DefaultPrompts, Prompts, Scene
+from yap.circle.recap import Recap
 from yap.circle.stamina import Stamina
 from yap.circle.turns import NaturalTurns, TurnPolicy
 from yap.circle.circle import Circle
+from yap.circle.memories import Memories
+from yap.circle.relationships import Relationships
 
 __all__ = [
     "BROADCAST",
@@ -48,10 +51,13 @@ __all__ = [
     "MemberJoined",
     "MemberLeft",
     "MemberSpoke",
+    "Memories",
     "Message",
     "NaturalTurns",
     "PromptBuilding",
     "Prompts",
+    "Recap",
+    "Relationships",
     "Reply",
     "Scene",
     "Silence",

@@ -3,12 +3,12 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 from strands import Agent
 
+from yap.circle.dialogue import Message, render_transcript
 from yap.circle.hooks import ConversationStarted, LinesForgotten, PromptBuilding
 from yap.hooks.registry import HookRegistry
 from yap.llm import ModelConfig, build_model
-from yap.circle.dialogue import Message, render_transcript
 
-SCRIBE_PERSONA = (
+RECAP_PERSONA = (
     "You keep running notes on a group conversation. Neutral, third person, "
     "factual: who said what, where people stand, running jokes and grudges. "
     "No commentary of your own."
@@ -19,7 +19,9 @@ class _Summary(BaseModel):
     summary: str = Field(..., description="The whole conversation so far, under 100 words.")
 
 
-class Scribe:
+class Recap:
+    # Lines that fall out of the prompt window are folded into a running
+    # summary, so people still know what was said earlier.
     def __init__(self, *, brain: ModelConfig | None = None, fold_every: int = 10) -> None:
         self._brain = brain
         self._fold_every = max(1, fold_every)
@@ -28,16 +30,16 @@ class Scribe:
         self._unfolded: list[Message] = []
 
     def recap(self) -> str | None:
-        # Everything before the transcript window: the summary, then what's not in it yet.
+        # Everything before the prompt window: the summary, then what's not in it yet.
         parts = [p for p in (self.summary, render_transcript(self._unfolded)) if p]
         return "\n\n".join(parts) or None
 
     def register(self, hooks: HookRegistry) -> None:
-        hooks.add(self._reset)
+        hooks.add(self._start)
         hooks.add(self._fold)
         hooks.add(self._add_notes)
 
-    def _reset(self, event: ConversationStarted) -> None:
+    def _start(self, event: ConversationStarted) -> None:
         self.summary = None
         self._unfolded = []
 
@@ -48,7 +50,7 @@ class Scribe:
         if self._agent is None:
             self._agent = Agent(
                 model=build_model(self._brain),
-                system_prompt=SCRIBE_PERSONA,
+                system_prompt=RECAP_PERSONA,
                 callback_handler=None,
             )
         instruction = (

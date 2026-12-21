@@ -46,7 +46,7 @@ class Circle:
         *,
         vibe: str | None = None,
         root: Person | None = None,
-        context_turns: int = 10,
+        context_turns: int = 50,
         max_lulls: int | None = None,
         turns: TurnPolicy | None = None,
         prompts: Prompts | None = None,

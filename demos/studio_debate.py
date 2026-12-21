@@ -14,8 +14,8 @@ from yap import (  # noqa: E402
     Left,
     Memories,
     Message,
+    Recap,
     Relationships,
-    Scribe,
     Silence,
     Spoke,
     load_people,
@@ -26,11 +26,10 @@ def main() -> None:
     folder = Path(__file__).parent / "people"
     kate, henry, micah, jamie = load_people(folder, ["kate", "henry", "micah", "jamie"]).values()
 
-    scribe = Scribe()
     circle = Circle(
         members=[kate, henry, micah, jamie],
         root=kate,
-        hooks=[Relationships(), scribe, Memories(scribe=scribe)],
+        hooks=[Relationships(), Recap(), Memories()],
         vibe=(
             "A live football studio panel during Champions League night. "
             "Four friends who have spent years around football, comfortable "

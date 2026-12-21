@@ -14,8 +14,8 @@ from yap import (  # noqa: E402
     Left,
     Memories,
     Message,
+    Recap,
     Relationships,
-    Scribe,
     Silence,
     Spoke,
     load_people,
@@ -26,10 +26,9 @@ def main() -> None:
     folder = Path(__file__).parent / "people"
     walid, ahmed, omar, karim = load_people(folder, ["walid", "ahmed", "omar", "karim"]).values()
 
-    scribe = Scribe()
     circle = Circle(
         members=[walid, ahmed, omar],
-        hooks=[Relationships(), scribe, Memories(scribe=scribe)],
+        hooks=[Relationships(), Recap(), Memories()],
         vibe=(
             "2 a.m. at the cafe, coffee cold, the argument that never ends. "
             "Casual spoken register — the way friends actually argue. "

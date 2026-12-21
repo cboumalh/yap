@@ -32,7 +32,7 @@ class MemoryStore(Protocol):
 
 class ListMemoryStore:
     def __init__(
-        self, memories: Iterable[Memory] = (), *, max_size: int | None = None
+        self, memories: Iterable[Memory] = (), *, max_size: int | None = 100
     ) -> None:
         if max_size is not None and max_size < 1:
             raise ValueError("max_size must be at least 1")

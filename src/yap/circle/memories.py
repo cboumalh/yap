@@ -2,22 +2,28 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING
 
+from pydantic import BaseModel, Field
+
+from yap.circle.dialogue import render_transcript
 from yap.circle.hooks import ConversationEnded, MemberLeft, PromptBuilding
 from yap.hooks.registry import HookRegistry
-from yap.circle.dialogue import render_transcript
-
-if TYPE_CHECKING:
-    from yap.plugins.scribe import Scribe
-    from yap.person import Person
+from yap.person import Memory, Person
 
 log = logging.getLogger(__name__)
 
 
+class _Note(BaseModel):
+    note: str = Field(
+        ...,
+        description="A private note to yourself, in your own voice: one or two sentences.",
+    )
+
+
 class Memories:
-    def __init__(self, *, scribe: Scribe | None = None, limit: int = 3) -> None:
-        self._scribe = scribe
+    # When someone leaves, or the conversation ends, they reflect on it and keep
+    # a memory they carry into later conversations.
+    def __init__(self, *, limit: int = 3) -> None:
         self._limit = limit
 
     def register(self, hooks: HookRegistry) -> None:
@@ -46,16 +52,16 @@ class Memories:
     def _reflect(self, event: MemberLeft | ConversationEnded, person: Person) -> None:
         if not event.recent:
             return
-        people = tuple(dict.fromkeys(
-            m.speaker for m in event.recent if m.speaker and m.speaker != person.name
-        ))
+        people = tuple(p.name for p in event.members if p.id != person.id)
+        instruction = (
+            f"You just took part in a conversation about:\n\n{event.topic}\n\n"
+            f"The last stretch of it:\n{render_transcript(event.recent)}\n\n"
+            f"Write a private note to yourself about how it went, in your own voice: "
+            f"what stuck with you, who you clicked or clashed with. One or two sentences."
+        )
         try:
-            person.reflect(
-                event.topic,
-                render_transcript(event.recent),
-                earlier=self._scribe.recap() if self._scribe else None,
-                people=people,
-            )
+            note = person.utter(instruction, _Note).note
+            person.remember(Memory(note=note, topic=event.topic, people=people))
         except Exception:
             # Pool threads would swallow it silently; say so instead.
             log.warning("couldn't write a memory for %s", person.name, exc_info=True)

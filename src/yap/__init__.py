@@ -6,9 +6,12 @@ from yap.circle import (
     Ended,
     Joined,
     Left,
+    Memories,
     Message,
     NaturalTurns,
     Prompts,
+    Recap,
+    Relationships,
     Scene,
     Silence,
     Spoke,
@@ -29,7 +32,6 @@ from yap.person import (
     load_people,
     load_person,
 )
-from yap.plugins import Memories, Relationships, Scribe
 
 __all__ = [
     "BROADCAST",
@@ -52,10 +54,10 @@ __all__ = [
     "Personality",
     "Prompts",
     "Provider",
+    "Recap",
     "Relationship",
     "Relationships",
     "Scene",
-    "Scribe",
     "Silence",
     "Spoke",
     "Stamina",
