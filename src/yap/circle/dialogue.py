@@ -35,6 +35,13 @@ class Reply(BaseModel):
             "Leave it empty most of the time."
         ),
     )
+    leaving: bool = Field(
+        default=False,
+        description=(
+            "True only if you're heading out of the conversation now, and this line "
+            "is your goodbye. Leave it false otherwise."
+        ),
+    )
 
 
 def render_transcript(messages: Iterable[Message]) -> str:

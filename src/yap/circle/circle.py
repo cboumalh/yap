@@ -295,7 +295,7 @@ class Circle:
             yield Spoke(person_id=speaker.id, message=last, gesture=reply.gesture)
             turn += 1
             lulls = 0
-            if transition and transition[1] == "leave":
+            if reply.leaving or (transition and transition[1] == "leave"):
                 with self._lock:
                     self._drop(speaker)
                 self._emit(self._event(MemberLeft, person=speaker, recent=tuple(recent)))
