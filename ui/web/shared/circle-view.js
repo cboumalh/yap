@@ -61,7 +61,7 @@ export class CircleView {
         this.roster?.spotlight(e.person_id, "speaking", { gesture: e.gesture, addressed });
         this.stage.show(card, e.message, {
           gesture: e.gesture,
-          sub: [card.description, `Turn ${this.turn}`].filter(Boolean).join(" · "),
+          sub: [`Turn ${this.turn}`, card.description].filter(Boolean).join(" · "),
         });
         this.now(`${card.name} has the floor`);
         // Stay at speaking pace; only hurry a little when lines pile up.

@@ -223,6 +223,7 @@ export class Stage {
     this.targetEl.hidden = false;
     this.targetEl.textContent = (recipientsText(message.recipients) || "→ everyone").toUpperCase();
     this.subEl.textContent = sub;
+    this.subEl.title = sub;  // the whole thing, when it's cut short
     this.setMode(gesture ? GESTURE[gesture] : "Speaking now");
     const n = message.content.length;
     this.quoteEl.className = "quote" + (n > 220 ? " longer" : n > 100 ? " long" : "");
