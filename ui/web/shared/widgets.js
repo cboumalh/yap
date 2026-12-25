@@ -18,6 +18,13 @@ export const recipientsText = (rs) => (rs.includes("*") ? "" : `→ ${rs.join(",
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Models sometimes mark emphasis the markdown way, *like this*. Lines are
+// speech, so the stage drops the asterisks and the recent list highlights the words.
+const EMPHASIS = /\*([^*\n]+)\*/g;
+export const plain = (text) => text.replace(EMPHASIS, "$1");
+const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const emphasized = (text) => escapeHtml(text).replace(EMPHASIS, "<em>$1</em>");
+
 // --- speaking pace ---------------------------------------------------------------
 // Lines type out at about the speed people talk (~13 characters a second, around
 // 140 words a minute), with a little unevenness, and breathe at punctuation the
@@ -232,6 +239,7 @@ export class Stage {
   // Types the line out at speaking pace; `speed` > 1 types faster (pauses shrink
   // too). Stops early once `stopped()` says so.
   async type(text, { speed = () => 1, stopped = () => false } = {}) {
+    text = plain(text);
     const box = this.quoteEl.parentElement;
     this.quoteEl.classList.add("typing");
     this.typing = true;
@@ -314,11 +322,10 @@ export class Recent {
     this.list.replaceChildren(...this.lines.map(({ card, message, gesture }) => {
       const li = document.createElement("li");
       li.style.setProperty("--c", this.colors.of(card.id));
-      li.innerHTML = `<div class="meta"><span class="who"></span>${gesture ? `<span class="tag">${GESTURE[gesture]}</span>` : ""}<span class="tag to"></span></div><p></p>`;
+      li.innerHTML = `<div class="meta"><span class="who"></span><span class="tag to"></span>${gesture ? `<span class="tag">${plain(GESTURE[gesture])}</span>` : ""}</div><p></p>`;
       li.querySelector(".who").textContent = card.name;
       li.querySelector(".to").textContent = recipientsText(message.recipients);
-      li.querySelector("p").textContent = message.content;
-      li.querySelector("p").title = message.content;
+      li.querySelector("p").innerHTML = emphasized(message.content);
       return li;
     }));
   }

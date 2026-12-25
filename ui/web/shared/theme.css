@@ -2,7 +2,7 @@
    Deep purple-navy, chunky outlines, hot pink + cyan panels, pastel person colours.
    Formats only add their own layout on top of this. */
 
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Silkscreen:wght@400;700&family=Press+Start+2P&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Silkscreen:wght@400;700&family=Press+Start+2P&family=Pixelify+Sans:wght@400..700&display=swap");
 
 :root {
   --bg: #1B1035;
@@ -30,6 +30,7 @@
   --display: "DM Sans", sans-serif;
   --headline: "Silkscreen", sans-serif;
   --retro: "Press Start 2P", ui-monospace, monospace;
+  --pixel: "Pixelify Sans", var(--display);   /* readable pixel type for running text */
 }
 
 * { box-sizing: border-box; }
@@ -166,18 +167,26 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* --- recent: the last few lines ------------------------------------------------- */
 
-.recent { padding: var(--lg); display: flex; flex-direction: column; gap: var(--md); }
+.recent { padding: var(--lg); display: flex; flex-direction: column; gap: var(--md); min-height: 0; }
 .recent-head { display: flex; justify-content: space-between; align-items: center; }
-.recent ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.recent li { display: grid; grid-template-columns: 3fr 9fr; gap: var(--sm); align-items: center; }
-.recent .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Whole lines, newest first; the list scrolls if five long ones don't fit. */
+.recent ul {
+  margin: 0; padding: 0 4px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px;
+  min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent;
+}
+/* Who, to whom and how on one line; what they said underneath, full width. */
+.recent li { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 2px dashed var(--rule); }
+.recent li:last-child { border-bottom: 0; padding-bottom: 0; }
+.recent .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .recent .who {
-  font: 700 13px/18px var(--display); color: var(--on-accent); background: var(--c);
+  font: 600 14px/20px var(--pixel); color: var(--on-accent); background: var(--c);
   border: 2px solid var(--edge); border-radius: 999px; padding: 0 10px;
 }
-.recent .tag { font: 600 12px/16px var(--display); color: var(--text-soft); }
-.recent p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.recent .none { color: var(--text-soft); font: 500 14px/20px var(--display); }
+.recent .tag { font: 500 13px/18px var(--pixel); color: var(--text-soft); }
+.recent .tag.to { color: var(--cyan); }
+.recent p { margin: 0; font: 400 16px/22px var(--pixel); overflow-wrap: anywhere; }
+.recent em { font-style: normal; color: var(--yellow); }
+.recent .none { color: var(--text-soft); font: 400 15px/20px var(--pixel); }
 
 /* --- setup card ----------------------------------------------------------------- */
 

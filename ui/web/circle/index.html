@@ -13,7 +13,9 @@
   }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--lg); }
   .right { display: flex; flex-direction: column; gap: var(--lg); min-height: 0; }
-  .right .stage { flex: 1; }
+  /* The stage gets the room; recent lines take what they need, up to about half. */
+  .right .stage { flex: 1 1 0; min-height: 300px; }
+  .right .recent { flex: 0 1 auto; max-height: 48%; }
   @media (max-width: 1000px) {
     .show-header, main { grid-template-columns: 1fr; }
     .show-header .stats { justify-content: flex-start; }
