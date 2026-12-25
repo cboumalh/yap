@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yap — The Circle</title>
+<link rel="stylesheet" href="/static/shared/theme.css">
+<style>
+  /* Circle layout: header on top, roster on the left, stage and recent lines on the right. */
+  .wrap {
+    height: 100vh; max-width: 1440px; margin: 0 auto; padding: var(--margin);
+    display: flex; flex-direction: column; gap: var(--lg);
+  }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--lg); }
+  .right { display: flex; flex-direction: column; gap: var(--lg); min-height: 0; }
+  .right .stage { flex: 1; }
+  @media (max-width: 1000px) {
+    .show-header, main { grid-template-columns: 1fr; }
+    .show-header .stats { justify-content: flex-start; }
+    .wrap { height: auto; min-height: 100vh; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header id="header"></header>
+  <main>
+    <aside id="roster"></aside>
+    <section class="right">
+      <article id="stage"></article>
+      <article id="recent"></article>
+    </section>
+  </main>
+</div>
+
+<div class="setup" id="setup">
+  <form class="card panel" id="setup-form">
+    <h2 class="title">Start a conversation</h2>
+    <div>
+      <label class="label">Who's in the circle? (first picked opens)</label>
+      <div id="picks"></div>
+    </div>
+    <div>
+      <label class="label" for="topic-in">Topic</label>
+      <textarea id="topic-in" rows="2" required placeholder="Who's the GOAT in soccer?"></textarea>
+    </div>
+    <div>
+      <label class="label" for="vibe-in">Vibe (optional)</label>
+      <textarea id="vibe-in" rows="3"></textarea>
+    </div>
+    <div class="row">
+      <div>
+        <label class="label" for="turns-in">Turns</label>
+        <input type="number" id="turns-in" min="1" max="500" value="20">
+      </div>
+      <button type="submit" id="start" disabled>Start</button>
+    </div>
+  </form>
+</div>
+
+<script type="module" src="/static/circle/circle.js"></script>
+</body>
+</html>
