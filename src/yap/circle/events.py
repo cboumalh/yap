@@ -34,6 +34,11 @@ class Left(BaseModel):
     person_id: str
 
 
+class NewTopic(BaseModel):
+    type: Literal["topic"] = "topic"
+    topic: str
+
+
 class Silence(BaseModel):
     type: Literal["silence"] = "silence"
 
@@ -44,6 +49,6 @@ class Ended(BaseModel):
 
 
 ConversationEvent = Annotated[
-    Thinking | Spoke | Joined | Left | Silence | Ended,
+    Thinking | Spoke | Joined | Left | NewTopic | Silence | Ended,
     Field(discriminator="type"),
 ]

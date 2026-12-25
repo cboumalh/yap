@@ -35,11 +35,7 @@ class DefaultPrompts:
                 f"Break the silence: pick the thread back up or move things along."
             )
         elif last.speaker is None:
-            body = (
-                f"You are opening a conversation on this topic:\n\n"
-                f"{last.content}\n\n"
-                f"Speak to everyone."
-            )
+            body = "You are opening the conversation on the topic above. Speak to everyone."
         else:
             if BROADCAST in last.recipients:
                 addressed = "The message you are responding to was addressed to everyone."
@@ -77,6 +73,8 @@ class DefaultPrompts:
         parts = []
         if scene.vibe:
             parts.append(scene.vibe)
+        if scene.topic:
+            parts.append(f"What the group is talking about right now:\n{scene.topic}")
         lines = ["Members present:"]
         for p in scene.members:
             desc = f" — {p.public_description}" if p.public_description else ""

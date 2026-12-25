@@ -12,6 +12,7 @@ from yap.circle.events import (
     Ended,
     Joined,
     Left,
+    NewTopic,
     Silence,
     Spoke,
     Thinking,
@@ -25,6 +26,7 @@ from yap.circle.hooks import (
     MemberLeft,
     MemberSpoke,
     PromptBuilding,
+    TopicChanged,
 )
 from yap.circle.prompts import DefaultPrompts, Prompts, Scene
 from yap.circle.recap import Recap
@@ -54,6 +56,7 @@ __all__ = [
     "Memories",
     "Message",
     "NaturalTurns",
+    "NewTopic",
     "PromptBuilding",
     "Prompts",
     "Recap",
@@ -64,6 +67,7 @@ __all__ = [
     "Spoke",
     "Stamina",
     "Thinking",
+    "TopicChanged",
     "Transition",
     "TurnPolicy",
     "render_transcript",

@@ -12,6 +12,7 @@ from yap.circle.events import (
     EndReason,
     Joined,
     Left,
+    NewTopic,
     Silence,
     Spoke,
     Thinking,
@@ -28,6 +29,7 @@ from yap.circle.hooks import (
     MemberLeft,
     MemberSpoke,
     PromptBuilding,
+    TopicChanged,
 )
 from yap.hooks.registry import HookProvider, HookRegistry
 from yap.person import Person
@@ -77,6 +79,7 @@ class Circle:
         self._running = False
         self._end_reason: EndReason | None = None
         self._topic: str | None = None
+        self._topic_changed = False
         self._turn_policy = turns if turns is not None else NaturalTurns()
         self._prompts = prompts if prompts is not None else DefaultPrompts()
         self._hooks = HookRegistry()
@@ -105,6 +108,16 @@ class Circle:
         # What the running (or last) conversation is about; None before the first one.
         with self._lock:
             return self._topic
+
+    def set_topic(self, topic: str) -> None:
+        topic = topic.strip()
+        if not topic:
+            raise ValueError("topic can't be empty")
+        with self._lock:
+            if topic == self._topic:
+                return
+            self._topic = topic
+            self._topic_changed = self._running
 
     def get_end_reason(self) -> EndReason | None:
         # Why the last conversation ended; None before the first one ends.
@@ -205,6 +218,7 @@ class Circle:
             self._running = True
             self._end_reason = None
             self._topic = prompt
+            self._topic_changed = False
         recent: deque[Message] = deque()
         reason: EndReason = "error"
         try:
@@ -241,6 +255,8 @@ class Circle:
             return None
 
         while (reason := why_end()) is None:
+            if changed := self._announce_topic():
+                yield changed
             with self._lock:
                 # Joins and leaves wait until the opener has put the topic out.
                 opened = last.speaker is not None
@@ -304,6 +320,15 @@ class Circle:
                 self._emit(self._event(MemberLeft, person=speaker, recent=tuple(recent)))
                 yield Left(person=speaker.name, person_id=speaker.id)
         return reason
+
+    def _announce_topic(self) -> NewTopic | None:
+        with self._lock:
+            changed, self._topic_changed = self._topic_changed, False
+            topic = self._topic
+        if not changed or topic is None:
+            return None
+        self._emit(self._event(TopicChanged))  # its `topic` is the new one
+        return NewTopic(topic=topic)
 
     def _forget_overflow(self, recent: deque[Message]) -> None:
         with self._lock:

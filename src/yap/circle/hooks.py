@@ -43,6 +43,11 @@ class MemberLeft(CircleEvent):
 
 
 @dataclass(frozen=True)
+class TopicChanged(CircleEvent):
+    pass
+
+
+@dataclass(frozen=True)
 class LinesForgotten(CircleEvent):
     lines: tuple[Message, ...]
 

@@ -40,6 +40,7 @@ function onEvent(e) {
     view = new CircleView({
       id: c.id, roster, stage, recent, people: c.people, directory,
       onTurn: (n) => header.setStat("turn", `${n} / ${c.turns}`),
+      onTopic: (topic) => header.setTopic(topic),
       onEnded: () => { header.setStatus("ended"); again.hidden = false; },
     });
     return;

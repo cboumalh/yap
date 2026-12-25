@@ -11,12 +11,13 @@ import { REASONS } from "./widgets.js";
 
 export class CircleView {
   // `directory` is everyone who could take part (for people who join later).
-  constructor({ id, roster = null, stage, recent = null, people = [], directory = new Map(), onTurn = () => {}, onEnded = () => {} }) {
+  constructor({ id, roster = null, stage, recent = null, people = [], directory = new Map(), onTurn = () => {}, onTopic = () => {}, onEnded = () => {} }) {
     this.id = id;
     this.roster = roster;
     this.stage = stage;
     this.recent = recent;
     this.onTurn = onTurn;
+    this.onTopic = onTopic;
     this.onEnded = onEnded;
     this.directory = directory;
     this.cards = new Map(people.map((c) => [c.id, c]));
@@ -84,6 +85,12 @@ export class CircleView {
         this.roster?.remove(e.person_id);
         this.stage.roomEvent(`${e.person} left`);
         this.now(`${e.person} left`);
+        break;
+
+      case "topic":
+        this.onTopic(e.topic);
+        this.stage.roomEvent("new topic");
+        this.now(`New topic: ${e.topic}`);
         break;
 
       case "silence":
