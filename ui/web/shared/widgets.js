@@ -18,6 +18,36 @@ export const recipientsText = (rs) => (rs.includes("*") ? "" : `→ ${rs.join(",
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// --- speaking pace ---------------------------------------------------------------
+// Lines type out at about the speed people talk (~13 characters a second, around
+// 140 words a minute), with a little unevenness, and breathe at punctuation the
+// way a speaker would: a beat at commas, a proper stop at the end of a sentence.
+
+const CHAR_MS = 75;
+const PAUSE = { sentence: 650, ellipsis: 950, clause: 300, dash: 380, newline: 500 };
+const ABBREVIATIONS = new Set(["mr", "mrs", "ms", "dr", "st", "vs", "etc", "e.g", "i.e", "no", "jr", "sr"]);
+
+// Extra wait after typing text[i]. Punctuation only counts when it ends a word,
+// so "3.5", "U.S." and "e.g." don't stall in the middle.
+function pauseAfter(text, i) {
+  const ch = text[i];
+  if (ch === "\n") return PAUSE.newline;
+  if (ch === "—" || ch === "–") return PAUSE.dash;
+  const next = text[i + 1];
+  if (next !== undefined && !/[\s"”'’)\]]/.test(next)) return 0;
+  if (ch === "…" || text.slice(i - 2, i + 1) === "...") return PAUSE.ellipsis;
+  if (ch === ".") {
+    const word = text.slice(0, i).split(/\s/).pop().toLowerCase();
+    return ABBREVIATIONS.has(word) || word.includes(".") || /^[a-z]$/i.test(word) ? 0 : PAUSE.sentence;
+  }
+  if (ch === "!" || ch === "?") return PAUSE.sentence;
+  if (ch === "," || ch === ";" || ch === ":") return PAUSE.clause;
+  return 0;
+}
+
+// How long one character takes, a bit uneven so it doesn't tick like a metronome.
+const charDelay = (base) => base * (0.7 + Math.random() * 0.6);
+
 function html(container, markup) {
   container.innerHTML = markup;
   return (cls) => container.querySelector(`.${cls}`);
@@ -145,7 +175,7 @@ function animate(t) {
 requestAnimationFrame(animate);
 
 export class Stage {
-  constructor(container, colors, { placeholder = "Waiting for someone to speak.", charMs = 70, holdMs = 1200 } = {}) {
+  constructor(container, colors, { placeholder = "Waiting for someone to speak.", charMs = CHAR_MS, holdMs = 1500 } = {}) {
     container.classList.add("stage");
     const $ = html(container, `
       <header class="stage-head">
@@ -198,7 +228,8 @@ export class Stage {
     this.quoteEl.className = "quote" + (n > 220 ? " longer" : n > 100 ? " long" : "");
   }
 
-  // Types the line out; `speed` > 1 types faster. Stops early once `stopped()` says so.
+  // Types the line out at speaking pace; `speed` > 1 types faster (pauses shrink
+  // too). Stops early once `stopped()` says so.
   async type(text, { speed = () => 1, stopped = () => false } = {}) {
     const box = this.quoteEl.parentElement;
     this.quoteEl.classList.add("typing");
@@ -207,9 +238,7 @@ export class Stage {
       if (stopped()) break;
       this.quoteEl.textContent = `“${text.slice(0, i)}`;
       box.scrollTop = box.scrollHeight;
-      const ch = text[i - 1];
-      const pause = ".!?".includes(ch) ? 6 : ",;:—".includes(ch) ? 3 : 1;
-      await sleep((this.charMs * pause) / speed());
+      await sleep((charDelay(this.charMs) + pauseAfter(text, i - 1)) / speed());
     }
     this.quoteEl.textContent = `“${text}”`;
     this.quoteEl.classList.remove("typing");

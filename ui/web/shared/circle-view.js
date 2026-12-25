@@ -64,7 +64,8 @@ export class CircleView {
           sub: [card.description, `Turn ${this.turn}`].filter(Boolean).join(" · "),
         });
         this.now(`${card.name} has the floor`);
-        const speed = () => 1 + this.player.backlog;
+        // Stay at speaking pace; only hurry a little when lines pile up.
+        const speed = () => Math.min(1.6, 1 + 0.2 * this.player.backlog);
         await this.stage.type(e.message.content, { speed, stopped: () => this.player.stopped });
         await this.stage.hold(speed());
         break;
