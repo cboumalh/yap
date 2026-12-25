@@ -89,8 +89,8 @@ export class CircleView {
 
       case "topic":
         this.onTopic(e.topic);
-        this.stage.roomEvent("new topic");
-        this.now(`New topic: ${e.topic}`);
+        this.stage.roomEvent(e.person ? `${e.person} changed topic` : "new topic");
+        this.now(e.person ? `${e.person} changed the topic: ${e.topic}` : `New topic: ${e.topic}`);
         break;
 
       case "silence":

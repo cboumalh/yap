@@ -44,7 +44,7 @@ class MemberLeft(CircleEvent):
 
 @dataclass(frozen=True)
 class TopicChanged(CircleEvent):
-    pass
+    by: Person | None = None
 
 
 @dataclass(frozen=True)

@@ -163,6 +163,8 @@ button:disabled { opacity: .4; cursor: default; }
   padding-top: var(--md); border-top: 2px dashed var(--rule);
 }
 .stage .room { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sm); }
+/* Joins, leaves, topic changes and silences; hidden until one happens. */
+.stage .room:not(:has(.chip)) { visibility: hidden; }
 .stage .next { font: 700 12px/16px var(--display); letter-spacing: .6px; color: var(--text-soft); text-transform: uppercase; }
 
 /* --- recent: the last few lines ------------------------------------------------- */

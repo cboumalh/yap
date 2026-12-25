@@ -42,6 +42,14 @@ class Reply(BaseModel):
             "is your goodbye. Leave it false otherwise."
         ),
     )
+    new_topic: str | None = Field(
+        default=None,
+        description=(
+            "Only when this line deliberately steers the group onto a different "
+            "subject: that subject, in a few words. Leave it empty while you're "
+            "still on the current topic, new angles on it included."
+        ),
+    )
 
 
 def render_transcript(messages: Iterable[Message]) -> str:

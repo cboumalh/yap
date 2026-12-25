@@ -70,6 +70,9 @@ def number(query: Query, key: str, default: int, low: int, high: int) -> int:
 
 # --- fake people: canned lines, no model calls ---------------------------------
 
+# Now and then a fake person moves the group on, to show topic changes.
+_TOPICS = ["Best pizza topping", "Worst film of the decade", "Is cereal soup?", "Who'd win in a fight"]
+
 _LINES = [
     "Nah, nah, hold on. That's not what I said at all.",
     "Look, I'll be honest with you, I've changed my mind on this.",
@@ -93,7 +96,8 @@ def fake_voice(person: Person, others: Callable[[], list[str]]) -> None:
         recipients = [BROADCAST] if not names or random.random() < 0.5 else [random.choice(names)]
         gesture = random.choice(["laugh", "angry", "surprised", "nod", "shrug", "wave"]) if random.random() < 0.3 else None
         if schema is Reply:
-            return Reply(content=random.choice(_LINES), recipients=recipients, gesture=gesture)
+            new_topic = random.choice(_TOPICS) if random.random() < 0.08 else None
+            return Reply(content=random.choice(_LINES), recipients=recipients, gesture=gesture, new_topic=new_topic)
         return schema.model_construct()
 
     person.utter = utter  # type: ignore[method-assign]

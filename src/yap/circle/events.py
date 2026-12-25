@@ -37,6 +37,8 @@ class Left(BaseModel):
 class NewTopic(BaseModel):
     type: Literal["topic"] = "topic"
     topic: str
+    person: str | None = None
+    person_id: str | None = None
 
 
 class Silence(BaseModel):

@@ -32,7 +32,7 @@ class DefaultPrompts:
             body = (
                 f"{render_transcript(scene.recent)}\n\n"
                 f"Nobody picked up on that last line; there's a pause in the conversation. "
-                f"Break the silence: pick the thread back up or move things along."
+                f"Break the silence: pick the thread back up, or move the group onto something new."
             )
         elif last.speaker is None:
             body = "You are opening the conversation on the topic above. Speak to everyone."
