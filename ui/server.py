@@ -89,6 +89,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             for event in session.events():
                 self._push(event)
+            self._push({"type": "done"})
         except (BrokenPipeError, ConnectionResetError):
             pass  # the page went away
         except Exception as error:  # noqa: BLE001

@@ -6,7 +6,10 @@ events for the page. Every event about a circle carries that circle's id in
 all down one stream and the page can route each event to the right view.
 
 The first event of every stream is a "scene": what the format is and which
-circles it has, with their people.
+circles it has, with their people. The server ends every stream with a run-wide
+event, one without "circle": "done" when the format finished, or "ended" with
+reason "error" when it failed. The page needs that because a closed connection
+alone can't tell a finished run from a dropped one.
 """
 
 from __future__ import annotations

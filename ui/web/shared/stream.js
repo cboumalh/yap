@@ -2,7 +2,7 @@
 // circle's events back one at a time.
 //
 // Every event about a circle carries its id in `circle`. An event without one
-// (the server's own "ended" on an error) is about the whole run.
+// is about the whole run: "done" when it finished, "ended" when it failed.
 
 export async function loadRoster() {
   const roster = new Map();
@@ -12,12 +12,15 @@ export async function loadRoster() {
 
 // Opens /api/<format>/stream and hands each event to `onEvent`. Returns a
 // function that closes it. EventSource reconnects on its own, which would start
-// a new run, so a dropped connection ends the run instead.
+// a new run, so a dropped connection ends the run instead. The server closes
+// the connection after a finished run too, so "done" closes it first; it is
+// not handed on, since each circle has already had its own "ended".
 export function connect(format, params, onEvent) {
   let source = new EventSource(`/api/${format}/stream?${new URLSearchParams(params)}`);
   const close = () => { if (source) { source.close(); source = null; } };
   source.onmessage = (msg) => {
     const e = JSON.parse(msg.data);
+    if (e.type === "done") return close();
     if (e.type === "ended" && !e.circle) close();
     onEvent(e);
   };
