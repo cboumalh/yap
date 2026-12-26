@@ -92,6 +92,9 @@ button:disabled { opacity: .4; cursor: default; }
 .roster-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: var(--sm); border-bottom: 2px dashed var(--rule); }
 .roster-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 6px 2px; }
 .roster-list::-webkit-scrollbar { display: none; }
+/* Too many to fit: the list drifts by itself instead of scrolling (Roster.loop). */
+.roster-list.looping { overflow: hidden; }
+.roster-list.looping > .agent { translate: 0 var(--shift, 0); }
 .agent {
   background: var(--paper); border: 2px solid var(--edge); border-radius: 16px;
   padding: var(--sm); display: flex; align-items: center; justify-content: space-between; gap: var(--sm);

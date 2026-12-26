@@ -95,6 +95,8 @@ export class Header {
 
 // --- roster ----------------------------------------------------------------------
 
+const ROSTER_SPEED = 22;  // px a second the list drifts when it doesn't fit
+
 export class Roster {
   constructor(container, colors, { title = "The Circle" } = {}) {
     container.classList.add("roster", "panel");
@@ -108,6 +110,7 @@ export class Roster {
     this.nowEl = $("now");
     this.colors = colors;
     this.members = new Map();  // id -> {card, el, lastGesture}
+    this.loop();
   }
 
   add(card) {
@@ -152,14 +155,41 @@ export class Roster {
     if (state === "speaking") m.lastGesture = gesture;
     m.el.classList.add(state === "speaking" ? "on" : "thinking");
     this.chip(id, state === "speaking" ? "ON AIR" : "thinking…");
-    this.follow(m.el);
   }
 
-  // With more people than fit, keep the one who's on in view.
-  follow(el) {
-    const box = this.list;
-    if (box.scrollHeight <= box.clientHeight) return;
-    box.scrollTo({ top: el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: "smooth" });
+  // With more people than fit, the list scrolls by itself in an endless loop:
+  // the cards drift up, and each one that leaves the top rejoins at the bottom,
+  // so everyone keeps coming round. It holds still while the pointer is on it,
+  // and stops for good once the list is taken off the page.
+  loop(speed = ROSTER_SPEED) {
+    const list = this.list;
+    let shift = 0, last = null, paused = false;
+    list.addEventListener("pointerenter", () => { paused = true; });
+    list.addEventListener("pointerleave", () => { paused = false; });
+    const step = (t) => {
+      if (!list.isConnected && last !== null) return;
+      const dt = last === null ? 0 : Math.min(t - last, 100) / 1000;
+      last = t;
+      // Measured from the cards' own heights, so the drift itself can't change it.
+      const style = getComputedStyle(list);
+      const gap = parseFloat(style.rowGap) || 0;
+      const cards = [...list.children];
+      const height = cards.reduce((sum, c) => sum + c.offsetHeight, 0) + gap * Math.max(0, cards.length - 1)
+        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const fits = height <= list.clientHeight + 1;
+      list.classList.toggle("looping", !fits);
+      if (fits) shift = 0;
+      else if (!paused) {
+        shift += speed * dt;
+        for (let first; (first = list.firstElementChild) && shift >= first.offsetHeight + gap;) {
+          shift -= first.offsetHeight + gap;
+          list.append(first);
+        }
+      }
+      list.style.setProperty("--shift", `${-shift}px`);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   get count() { return [...this.members.values()].filter((m) => !m.el.classList.contains("gone")).length; }
