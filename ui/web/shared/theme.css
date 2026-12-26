@@ -72,7 +72,7 @@ button:disabled { opacity: .4; cursor: default; }
 .show-header .topic-block { display: flex; flex-direction: column; gap: var(--sm); min-width: 0; }
 .show-header .topic { font: 700 30px/38px var(--headline); text-wrap: pretty; color: var(--yellow); text-shadow: 3px 3px 0 var(--pink); }
 .show-header .vibe-row { display: flex; align-items: baseline; gap: var(--sm); padding-top: var(--sm); border-top: 2px dashed var(--rule); }
-.show-header .vibe { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.show-header .vibe { margin: 0; font: 400 17px/24px var(--pixel); color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .show-header .stats { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--lg); }
 .stat { display: flex; flex-direction: column; gap: var(--xs); }
 .stat .value { font: 700 20px/26px var(--headline); font-variant-numeric: tabular-nums; }
